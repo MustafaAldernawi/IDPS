@@ -1118,6 +1118,133 @@ paths:
       responses:
         '200': {description: Updated call}
         '409': {description: Stale version or wrong step}
+  /unit-operations:
+    get:
+      tags: [Production]
+      summary: List monthly unit operating days and feed within production.write or engineering.read scope
+      parameters:
+        - {in: query, name: period_month, schema: {type: string}}
+        - {in: query, name: status, schema: {type: string}}
+      responses:
+        '200': {description: Paginated records}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [Production]
+      summary: Create a draft; needs production.write. Corrections send replaces_id and notes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facility_id, unit_id, period_month, operating_days, quantity, unit_code, source_reference, available_at]
+              properties:
+                facility_id: {type: string, format: uuid}
+                unit_id: {type: string, format: uuid}
+                period_month: {type: string, example: '2026-01'}
+                operating_days: {type: number, minimum: 0, maximum: 31}
+                stop_reason: {type: [string, 'null'], description: Required when the unit ran fewer days than the month has}
+                quantity: {type: [string, 'null'], description: Feed in tonnes. Null when crude feed records already hold it}
+                product_id: {type: [string, 'null'], format: uuid, description: Feed stream; null means crude}
+                unit_code: {type: string, enum: [t]}
+                source_reference: {type: string, maxLength: 500}
+                available_at: {type: string, format: date-time}
+                replaces_id: {type: [string, 'null'], format: uuid}
+                notes: {type: [string, 'null'], maxLength: 2000}
+      responses:
+        '201': {description: Draft created}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {description: Impossible or incomplete values}
+  /unit-operations/{record_id}/{action}:
+    post:
+      tags: [Production]
+      summary: Submit, or independently approve or reject with production.approve. One approved record per unit and month
+      parameters:
+        - {$ref: '#/components/parameters/RecordId'}
+        - {in: path, name: action, required: true, schema: {type: string, enum: [submit, approve, reject]}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: {type: string, maxLength: 2000}
+      responses:
+        '200': {description: New state}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {description: Not in a state that allows this action, or a record is already approved}
+  /unit-feed-targets:
+    get:
+      tags: [Production]
+      summary: List monthly unit feed targets within planning.write or engineering.read scope
+      parameters:
+        - {in: query, name: period_month, schema: {type: string}}
+        - {in: query, name: status, schema: {type: string}}
+      responses:
+        '200': {description: Paginated records}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [Production]
+      summary: Create a draft; needs planning.write. Corrections send replaces_id and notes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facility_id, unit_id, period_month, quantity, unit_code, source_reference, available_at]
+              properties:
+                facility_id: {type: string, format: uuid}
+                unit_id: {type: string, format: uuid}
+                period_month: {type: string, example: '2026-01'}
+                quantity: {type: string, description: Target feed in tonnes}
+                unit_code: {type: string, enum: [t]}
+                source_reference: {type: string, maxLength: 500}
+                available_at: {type: string, format: date-time}
+                replaces_id: {type: [string, 'null'], format: uuid}
+                notes: {type: [string, 'null'], maxLength: 2000}
+      responses:
+        '201': {description: Draft created}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {description: Impossible or incomplete values}
+  /unit-feed-targets/{record_id}/{action}:
+    post:
+      tags: [Production]
+      summary: Submit, or independently approve or reject with planning.approve. One approved record per unit and month
+      parameters:
+        - {$ref: '#/components/parameters/RecordId'}
+        - {in: path, name: action, required: true, schema: {type: string, enum: [submit, approve, reject]}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: {type: string, maxLength: 2000}
+      responses:
+        '200': {description: New state}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {description: Not in a state that allows this action, or a record is already approved}
+  /unit-performance:
+    get:
+      tags: [Production]
+      summary: Service factor, productivity factor and product yields of one unit; needs engineering.read
+      description: Approved records only. A total is null when any month of the range is missing or in conflict.
+      parameters:
+        - {in: query, name: unit_id, required: true, schema: {type: string, format: uuid}}
+        - {in: query, name: period_from, required: true, schema: {type: string, example: '2026-01'}}
+        - {in: query, name: period_to, required: true, schema: {type: string, example: '2026-08'}, description: At most 12 months}
+      responses:
+        '200': {description: Months, totals and products with their status}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {description: Invalid or too long a range}
+  /pending-work:
+    get:
+      tags: [Production]
+      summary: Records waiting for this user's decision, and the user's own rejected records
+      description: Counts only, limited to the user's approval permissions and scope. The user's own records are never listed as waiting for them.
+      responses:
+        '200': {description: Counts by record type with the oldest waiting time}
   /movement-summary:
     get:
       tags: [Distribution]

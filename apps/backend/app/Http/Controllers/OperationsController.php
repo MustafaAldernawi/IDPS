@@ -6,6 +6,7 @@ use App\Services\Governance;
 use App\Services\MonthlyProduction;
 use App\Services\QualityRelease;
 use App\Services\TankMovement;
+use App\Services\UnitPerformance;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -16,7 +17,7 @@ use Illuminate\Validation\Rule;
 
 class OperationsController extends Controller
 {
-    private const RESOURCES = [
+    public const RESOURCES = [
         'production-records' => ['production_records', 'production.write', 'production.approve'],
         'crude-feed-records' => ['crude_feed_records', 'production.write', 'production.approve'],
         'energy-records' => ['energy_consumptions', 'production.write', 'production.approve'],
@@ -33,6 +34,8 @@ class OperationsController extends Controller
         'quality-releases' => ['quality_releases', 'quality.write', 'quality.approve'],
         'product-shipments' => ['product_shipments', 'distribution.write', 'distribution.approve'],
         'utility-outputs' => ['utility_outputs', 'production.write', 'production.approve'],
+        'unit-operations' => ['unit_operations', 'production.write', 'production.approve'],
+        'unit-feed-targets' => ['unit_feed_targets', 'planning.write', 'planning.approve'],
     ];
 
     /** One approved record per scope and date; a second value must be a revision, not an addition. */
@@ -43,6 +46,8 @@ class OperationsController extends Controller
         'loss-records' => ['category_code'],
         'chemical-records' => ['chemical_code'],
         'utility-outputs' => ['utility_code'],
+        'unit-operations' => [],
+        'unit-feed-targets' => [],
         'blend-batches' => ['product_id', 'batch_code'],
     ];
 
@@ -137,6 +142,8 @@ class OperationsController extends Controller
                 $data = TankMovement::prepareBlend($data);
             } elseif ($resource === 'quality-samples') {
                 TankMovement::checkSample($data);
+            } elseif (in_array($resource, ['unit-operations', 'unit-feed-targets'], true)) {
+                UnitPerformance::check($resource, $data);
             }
             $children = $data['targets'] ?? $data['components'] ?? [];
             unset($data['targets'], $data['components']);
@@ -293,11 +300,11 @@ class OperationsController extends Controller
     }
 
     /** Limit all domain reads by the same facility/unit scope used for writes. */
-    public static function scoped(Builder $query, Request $request, string $permission): Builder
+    public static function scoped(Builder $query, Request $request, string $permission, bool $hasUnit = true): Builder
     {
         $table = $query->from;
 
-        return $query->whereExists(function (Builder $scope) use ($table, $request, $permission): void {
+        return $query->whereExists(function (Builder $scope) use ($table, $request, $permission, $hasUnit): void {
             $scope->selectRaw('1')->from('user_roles as ur')
                 ->join('role_permissions as rp', 'rp.role_id', '=', 'ur.role_id')
                 ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
@@ -305,8 +312,8 @@ class OperationsController extends Controller
                 ->where(function (Builder $q) use ($table): void {
                     $q->whereNull('ur.facility_id')->orWhereColumn('ur.facility_id', $table.'.facility_id');
                 })
-                ->where(function (Builder $q) use ($table): void {
-                    $q->whereNull('ur.unit_id')->orWhereColumn('ur.unit_id', $table.'.unit_id');
+                ->where(function (Builder $q) use ($table, $hasUnit): void {
+                    $q->whereNull('ur.unit_id')->when($hasUnit, fn (Builder $unit) => $unit->orWhereColumn('ur.unit_id', $table.'.unit_id'));
                 });
         });
     }
@@ -348,6 +355,13 @@ class OperationsController extends Controller
             'notes' => 'nullable|string|max:2000',
             'replaces_id' => 'nullable|uuid',
         ];
+        if (in_array($resource, ['unit-operations', 'unit-feed-targets'], true)) {
+            $rules['unit_id'] = 'required|uuid|exists:refinery_units,id';
+            $rules['business_date'] = $rules['shift_code'] = 'prohibited';
+        }
+        if ($resource === 'unit-feed-targets') {
+            return $rules + ['quantity' => ['required', 'regex:/^\d{1,14}(\.\d{1,6})?$/']];
+        }
         if ($resource !== 'plans') {
             $rules['quantity'] = ['present', 'nullable', 'regex:/^\d{1,14}(\.\d{1,6})?$/'];
         }
@@ -359,6 +373,7 @@ class OperationsController extends Controller
             'loss-records' => ['category_code' => 'required|string|max:64'],
             'chemical-records' => ['chemical_code' => 'required|string|max:64', 'target_quantity' => ['nullable', 'regex:/^\d{1,14}(\.\d{1,6})?$/']],
             'utility-outputs' => ['utility_code' => 'required|in:gas,electricity,steam,distilled_water,drinking_water,sea_water'],
+            'unit-operations' => ['product_id' => 'nullable|uuid|exists:product_catalog,id', 'operating_days' => ['required', 'regex:/^\d{1,2}(\.\d{1,3})?$/'], 'stop_reason' => 'nullable|string|max:1000'],
             'quality-samples' => ['tank_id' => 'nullable|uuid|exists:tanks,id', 'blend_batch_id' => 'nullable|uuid|exists:blend_batches,id', 'product_id' => 'nullable|uuid|exists:product_catalog,id', 'parameter_code' => 'required|string|max:64', 'spec_min' => 'nullable|numeric', 'spec_max' => 'nullable|numeric|gte:spec_min', 'spec_version' => 'nullable|string|max:64'],
             'blend-batches' => ['tank_id' => 'nullable|uuid|exists:tanks,id', 'occurred_at' => 'nullable|date|before_or_equal:now', 'components.*.tank_id' => 'nullable|uuid|exists:tanks,id', 'batch_code' => 'required|string|max:64', 'product_id' => 'required|uuid|exists:product_catalog,id', 'components' => 'required|array|min:1', 'components.*.product_id' => 'required|uuid|distinct|exists:product_catalog,id', 'components.*.quantity' => ['required', 'regex:/^\d{1,14}(\.\d{1,6})?$/'], 'components.*.unit_code' => 'required|exists:measurement_units,code'],
             'plans' => ['title' => 'required|string|max:255', 'targets' => 'required|array|min:1', 'targets.*.product_id' => 'required|uuid|distinct|exists:product_catalog,id', 'targets.*.quantity' => ['required', 'regex:/^\d{1,14}(\.\d{1,6})?$/'], 'targets.*.unit_code' => 'required|exists:measurement_units,code'],
@@ -387,7 +402,7 @@ class OperationsController extends Controller
         $candidates = match (true) {
             $resource === 'quality-releases' => ['quality.read', $write, $approve, 'distribution.read', 'distribution.write'],
             isset(TankMovement::TABLES[$resource]) => [explode('.', $write)[0].'.read', $write, $approve],
-            default => ['engineering.read'],
+            default => ['engineering.read', $write, $approve],
         };
         foreach ($candidates as $permission) {
             if ($this->hasAnyPermission($request, $permission)) {
@@ -483,6 +498,9 @@ class OperationsController extends Controller
                 $record[$kind.'_code'] = $item?->code;
                 $record[$kind.'_name'] = $item?->name_ar;
             }
+        }
+        if (in_array($resource, ['unit-operations', 'unit-feed-targets'], true)) {
+            $record['unit_name'] = DB::table('refinery_units')->where('id', $record['unit_id'])->value('name_ar');
         }
         if (isset(TankMovement::TABLES[$resource])) {
             $record = TankMovement::names($record);

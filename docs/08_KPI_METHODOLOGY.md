@@ -34,6 +34,17 @@ Formula for input carriers only after factors approved:
 - Track flare, unexplained losses, feed/receipt differences, tank inventory, transfers, product/quality stage separately; mass balance must account for stock changes, transfers, recycles and additives (e.g. MTBE).
 - `Total Loss and Fuel` is a separate explanatory metric, never silently renamed `Loss`.
 
+## 3a. Unit operating factors
+
+Formulas follow the refinery's 2019 and 2020 technical decks:
+
+- `Service factor% = 100 × operating days / calendar days`
+- `Productivity factor% = 100 × actual feed / target feed`
+
+Both use approved monthly records of one unit. A missing month makes the total unavailable, never zero. Refinery-wide figures are not calculated, because the decks average the two distillation units.
+
+Yield% = product / feed for the same months. For the Zawiya asphalt unit, feed minus recorded products equals the loss the decks report; it is shown and never forced to zero.
+
 ## 4. Reconciliation framework
 
 For each scope/period:

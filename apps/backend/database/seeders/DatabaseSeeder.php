@@ -40,6 +40,10 @@ class DatabaseSeeder extends Seeder
         foreach (['LPG' => 'غاز النفط المسال', 'UNPROCESSED_NAPHTHA' => 'نافثا غير معالجة', 'GASOLINE' => 'جازولين', 'KEROSENE' => 'كيروسين', 'DIESEL' => 'ديزل', 'HEAVY_FUEL_OIL' => 'زيت وقود ثقيل'] as $code => $name) {
             DB::table('product_catalog')->insertOrIgnore(['id' => (string) Str::uuid(), 'code' => $code, 'name_ar' => $name, 'stage' => 'pending_review']);
         }
+        foreach (['TOPPED_CRUDE' => 'خام مقطوف', 'ASPHALT' => 'أسفلت', 'VACUUM_GAS_OIL' => 'ديزل خوائي'] as $code => $name) {
+            DB::table('product_catalog')->insertOrIgnore(['id' => (string) Str::uuid(), 'code' => $code, 'name_ar' => $name, 'stage' => 'other']);
+        }
+        DB::table('refinery_units')->insertOrIgnore(['id' => (string) Str::uuid(), 'facility_id' => DB::table('facilities')->where('code', 'ZAWIYA')->value('id'), 'code' => 'ASPHALT_ZAWIYA', 'name_ar' => 'وحدة أسفلت الزاوية']);
         foreach (['SHARARA' => 'الشرارة', 'HAMADA' => 'الحمادة'] as $code => $name) {
             DB::table('crude_catalog')->insertOrIgnore(['id' => (string) Str::uuid(), 'code' => $code, 'name_ar' => $name]);
         }

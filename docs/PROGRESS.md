@@ -239,3 +239,17 @@ Production, crude and plans expose scope-filtered revision and decision history.
 - Not done: comparing the utility share of crude with an approved target, regional demand (the 30% figure), crude export quantities, tonne–volume conversion, and a warning when actual blends depart from the planned recipe.
 - Fixed from Batch 22: approving an import could leave `available_at` null, depending on the plan MySQL chose, which silently kept approved months out of forecasts. It happens more readily as tables grow. Found by a CI failure and reproduced on MySQL. Imports approved with the Batch 22 code should be checked for approved rows with a null `available_at`.
 - Verification: 99 of 100 backend tests passed locally; the remaining one requires MySQL 8.4. Frontend lint, 34 tests, typecheck and build passed. Migration upgrade, rollback and re-upgrade passed on synthetic data with product tanks. Of five simultaneous releases of 60 t from 100 t one was accepted; of six simultaneous 25 t shipments from 60 t two were. Vessel, shipment, summary and temporary-password screens were checked in a browser with synthetic data.
+
+## Batch 26 — Zawiya unit operation, asphalt unit and pending approvals
+
+- Scope: Zawiya only, as the owner asked. The Benghazi asphalt plant is not included.
+- Unit operation: monthly operating days, stop reason and feed of each unit, plus a monthly feed target. Both use the existing draft, independent approval, revision and audit flow, with one approved record per unit and month.
+- Indicators: service factor and productivity factor with the formulas of the refinery's own decks (`docs/08_KPI_METHODOLOGY.md`), product yields, and feed minus products. A missing month leaves the total empty. If a unit operation record and the crude feed records disagree, the month is a conflict.
+- Operating days are entered, not derived from events: the absence of a recorded stop does not prove that a unit ran.
+- Asphalt: the seeder adds the Zawiya asphalt unit, topped crude, asphalt and vacuum gas oil. Planned yields are documented, not enforced.
+- Pending approvals: a page and a sidebar counter list what the user may decide within their scope, never their own records, and their rejected records awaiting correction. There are no e-mail or push notifications.
+- Changed: automatic reforecasting after an event now skips products whose stage is `blend_additive` or `other`. Before this, every new catalog product was forecast as a refinery output.
+- Permissions: no new ones. `production.write/approve`, `planning.write/approve` and `engineering.read` apply.
+- MySQL: migration `2026_12_31_250000_create_unit_operation_tables`. Rollback deletes these records; back up first. Then run `php artisan db:seed`, which adds missing catalog entries and leaves existing roles unchanged, and rerun `scripts/harden_local_mysql.php`.
+- Not done: refinery-wide service factor, barrels per operating day, berth occupancy, and warnings when asphalt yields depart from plan.
+- Verification: 106 of 107 backend tests passed locally; the remaining one requires MySQL 8.4. Frontend lint, 37 tests, typecheck and build passed. Migration upgrade, rollback and re-upgrade passed on the demo database. The indicators, the pending list and an approval from it were checked in a browser with synthetic data.

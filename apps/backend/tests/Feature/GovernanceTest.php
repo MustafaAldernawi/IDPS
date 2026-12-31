@@ -66,10 +66,10 @@ class GovernanceTest extends TestCase
         $this->getJson('/api/v1/catalogs/units')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $unit);
         $this->getJson('/api/v1/catalogs/measurement-units')->assertOk()->assertJsonFragment(['code' => 'kg']);
         DB::table('user_roles')->where('user_id', $user->id)->update(['unit_id' => null]);
-        $this->getJson('/api/v1/catalogs/units')->assertOk()->assertJsonCount(2, 'data')->assertJsonMissing(['id' => $external]);
+        $this->getJson('/api/v1/catalogs/units')->assertOk()->assertJsonCount(3, 'data')->assertJsonMissing(['id' => $external]);
         DB::table('user_roles')->where('user_id', $user->id)->update(['facility_id' => null]);
         $this->getJson('/api/v1/catalogs/facilities')->assertOk()->assertJsonCount(2, 'data');
-        $this->getJson('/api/v1/catalogs/units')->assertOk()->assertJsonCount(3, 'data');
+        $this->getJson('/api/v1/catalogs/units')->assertOk()->assertJsonCount(4, 'data');
         $this->actingAs(User::factory()->create())->getJson('/api/v1/catalogs/facilities')->assertForbidden();
     }
 

@@ -16,6 +16,8 @@ import MonitoringView from './components/MonitoringView.vue'
 import AlertsView from './components/AlertsView.vue'
 import ChemicalVarianceView from './components/ChemicalVarianceView.vue'
 import TankBalances from './components/TankBalances.vue'
+import PendingWork from './components/PendingWork.vue'
+import UnitPerformance from './components/UnitPerformance.vue'
 import VesselCalls from './components/VesselCalls.vue'
 import MovementSummary from './components/MovementSummary.vue'
 import { localTime } from './lib/presentation'
@@ -26,9 +28,11 @@ const user = ref<User | null>(null), checking = ref(true), changingPassword = re
 const api = createApi(() => user.value?.id, () => { signedOut(); error.value = 'انتهت الجلسة. سجل الدخول مجددًا.' })
 const navigation = [
   { key: 'overview', title: 'نظرة عامة', subtitle: 'مؤشرات موثقة وقراءة موحدة للأداء', group: 'الرئيسية', icon: '▦' },
+  { key: 'pending', title: 'بانتظار اعتمادك', subtitle: 'السجلات المحالة إليك وسجلاتك المرفوضة', group: 'الرئيسية', icon: '✓' },
   { key: 'tank-balances', title: 'أرصدة الخزانات', subtitle: 'محسوبة من آخر قياس والحركات المعتمدة بعده', group: 'الخزانات والحركة', icon: '◫' },
   { key: 'movement-summary', title: 'ملخص الحركة والتوزيع', subtitle: 'الشحن والجاهز للشحن وتوزيع الخام وإنتاج المرافق', group: 'الخزانات والحركة', icon: '▦' },
   ...resources,
+  { key: 'unit-performance', title: 'مؤشرات التشغيل', subtitle: 'معامل الخدمة والإنتاجية ومنتجات كل وحدة', group: 'العمليات والتخطيط', icon: '⌁' },
   { key: 'vessels', title: 'رحلات السفن', subtitle: 'مواعيد السفن وحالة الشحن والتفريغ', group: 'التوزيع والعمليات البحرية', icon: '⚓' },
   { key: 'engineering', title: 'المؤشرات والتحليل', subtitle: 'الفعلي والمستهدف والطاقة والفواقد ضمن نطاق معتمد', group: 'هندسة العمليات', icon: '⌁' },
   { key: 'imports', title: 'تكامل البيانات', subtitle: 'مصادر محفوظة وفحوص جودة واعتماد قابل للتتبع', group: 'البيانات والحوكمة', icon: '↥' },
@@ -59,21 +63,36 @@ permissionMap.releases = ['quality.read', 'quality.write', 'quality.approve', 'd
 permissionMap.shipments = ['distribution.read', 'distribution.write', 'distribution.approve']
 permissionMap.vessels = ['marine.read', 'marine.write']
 permissionMap.utilities = ['production.write', 'production.approve', 'engineering.read']
+permissionMap['unit-performance'] = ['engineering.read']
+permissionMap['unit-operations'] = ['production.write', 'production.approve', 'engineering.read']
+permissionMap['unit-feed-targets'] = ['planning.write', 'planning.approve', 'engineering.read']
 permissionMap.tanks = ['movement.read', 'catalogs.manage']
 permissionMap.alerts = ['events.read','events.write','engineering.read']
 permissionMap['chemical-variance'] = ['engineering.read', 'planning.read', 'planning.write']
-const visibleNavigation = computed(() => navigation.filter(item => user.value?.permissions.includes('*') || permissionMap[item.key]?.some(permission => user.value?.permissions.includes(permission))))
+const visibleNavigation = computed(() => navigation.filter(item => item.key === 'pending' ? user.value?.permissions.some(permission => /\.(approve|write)$|^\*$/.test(permission)) : user.value?.permissions.includes('*') || permissionMap[item.key]?.some(permission => user.value?.permissions.includes(permission))))
 const current = computed(() => navigation.find(item => item.key === active.value) ?? navigation[0]!)
+/** Reviews outside the shared record screens, by the page that holds them. */
+const reviewPages: Record<string, string> = { 'unit-status-intervals': 'references', 'quality-specifications': 'references', imports: 'imports', transcriptions: 'transcriptions', annotations: 'annotations', definitions: 'definitions', 'chemical-targets': 'chemical-variance' }
+const reviewTitles: Record<string, string> = { 'unit-status-intervals': 'حالات الوحدات', 'quality-specifications': 'مواصفات الجودة', 'chemical-targets': 'مستهدفات المواد الكيميائية' }
+const pageOf = (name: string) => reviewPages[name] ?? resources.find(item => item.endpoint === `/${name}`)?.key ?? 'pending'
+const titleOf = (name: string) => reviewTitles[name] ?? navigation.find(item => item.key === pageOf(name))?.title ?? name
+const pendingTotal = ref(0), openStatus = ref('')
+function openWork(name: string, status: string) { navigate(pageOf(name)); openStatus.value = name in reviewPages || name === 'events' ? '' : status }
+async function countPending() {
+  if (!visibleNavigation.value.some(item => item.key === 'pending')) return
+  try { pendingTotal.value = (await api<{ data?: { total?: number } }>('/pending-work')).data?.total ?? 0 } catch { /* The page itself reports the error. */ }
+}
 const resource = computed(() => resources.find(item => item.key === active.value))
 function openPage(key?: unknown) {
+  openStatus.value = ''
   active.value = (visibleNavigation.value.find(item => item.key === key) ?? visibleNavigation.value[0])?.key ?? 'overview'
   history.replaceState({ page: active.value }, '')
 }
-function signedOut() { user.value = null; changingPassword.value = false; error.value = ''; history.replaceState(null, '') }
+function signedOut() { user.value = null; pendingTotal.value = 0; changingPassword.value = false; error.value = ''; history.replaceState(null, '') }
 onMounted(async () => {
   try {
     user.value = (await api<{ user?: User }>('/auth/me')).user ?? null
-    if (user.value) openPage(history.state?.page)
+    if (user.value) { openPage(history.state?.page); void countPending() }
   } catch (e) { if (!(e instanceof ApiError && e.status === 401)) error.value = e instanceof ApiError ? e.message : 'تعذر التحقق من الجلسة.' }
   finally { checking.value = false }
 })
@@ -81,7 +100,7 @@ async function login() {
   busy.value = true; error.value = ''
   try {
     const result = await api<{ user: User }>('/auth/login', { method: 'POST', body: { email: email.value, password: password.value } })
-    user.value = result.user; password.value = ''; openPage()
+    user.value = result.user; password.value = ''; openPage(); void countPending()
   } catch (e) { error.value = e instanceof ApiError ? e.message : 'تعذر تسجيل الدخول.' }
   finally { busy.value = false }
 }
@@ -96,6 +115,7 @@ async function refreshAccess() {
     const result = await api<{ user?: User }>('/auth/me')
     if (!result.user || !user.value) return
     user.value = result.user
+    void countPending()
     if (!visibleNavigation.value.some(item => item.key === active.value)) openPage()
   } catch { /* Every page request is still authorized by the server and reports its own error. */ }
 }
@@ -115,7 +135,7 @@ function navigate(key: string) { openPage(key); changingPassword.value = false; 
   </main>
   <div v-else class="app-layout" dir="rtl">
     <a class="skip-link" href="#main-content">انتقل إلى المحتوى</a>
-    <aside class="sidebar" :class="{ open: menuOpen }"><div class="brand"><img :src="'/zawiya-refinery-logo.png'" alt="شعار مصفاة الزاوية" /><div><strong>مصفاة الزاوية</strong><span>منظومة البيانات والإنتاج</span></div></div><div class="workspace-label"><span class="workspace-dot" /> مساحة العمل <strong>IDPS</strong></div><nav aria-label="القائمة الرئيسية"><div v-for="group in groups.filter(name => visibleNavigation.some(item => item.group === name))" :key="group" class="nav-group"><div class="nav-group-label">{{ group }}</div><button v-for="item in visibleNavigation.filter(item => item.group === group)" :key="item.key" :class="{ active: active === item.key }" :aria-current="active === item.key ? 'page' : undefined" @click="navigate(item.key)"><span class="nav-icon" aria-hidden="true">{{ item.icon }}</span>{{ item.title }}<span v-if="active === item.key" class="nav-active-dot" /></button></div></nav><div class="sidebar-footer"><span>منظومة دعم قرار</span><strong>إصدار التطوير المحلي</strong></div></aside>
+    <aside class="sidebar" :class="{ open: menuOpen }"><div class="brand"><img :src="'/zawiya-refinery-logo.png'" alt="شعار مصفاة الزاوية" /><div><strong>مصفاة الزاوية</strong><span>منظومة البيانات والإنتاج</span></div></div><div class="workspace-label"><span class="workspace-dot" /> مساحة العمل <strong>IDPS</strong></div><nav aria-label="القائمة الرئيسية"><div v-for="group in groups.filter(name => visibleNavigation.some(item => item.group === name))" :key="group" class="nav-group"><div class="nav-group-label">{{ group }}</div><button v-for="item in visibleNavigation.filter(item => item.group === group)" :key="item.key" :class="{ active: active === item.key }" :aria-current="active === item.key ? 'page' : undefined" @click="navigate(item.key)"><span class="nav-icon" aria-hidden="true">{{ item.icon }}</span>{{ item.title }}<span v-if="item.key === 'pending' && pendingTotal" class="badge nav-count" :aria-label="`${pendingTotal} سجل بانتظارك`">{{ pendingTotal }}</span><span v-else-if="active === item.key" class="nav-active-dot" /></button></div></nav><div class="sidebar-footer"><span>منظومة دعم قرار</span><strong>إصدار التطوير المحلي</strong></div></aside>
     <div v-if="menuOpen" class="menu-backdrop" @click="menuOpen = false" />
     <div class="workspace"><header class="topbar"><div class="breadcrumb"><button class="menu-button" aria-label="فتح القائمة" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">☰</button><span>مساحة العمل</span><span class="separator">/</span><strong>{{ current.title }}</strong></div><div class="user-area"><span class="local-chip"><i /> محلي</span><div class="user-avatar">{{ user.name?.slice(0, 1) ?? 'م' }}</div><div class="user-name"><strong>{{ user.name }}</strong><span>{{ (user.role_names ?? user.roles)?.join(' · ') || 'مستخدم المنظومة' }}</span></div><button class="text-button" @click="changingPassword = !changingPassword">كلمة المرور</button><button class="text-button logout-button" @click="logout">خروج</button></div></header>
       <main id="main-content" class="main-content"><p v-if="logoutError" role="alert" class="notice danger">لم يكتمل تسجيل الخروج: {{ logoutError }}</p><PasswordForm v-if="changingPassword" :api="api" @close="changingPassword = false" /><div class="page-heading"><div><span class="eyebrow">{{ current.group }}</span><h1>{{ current.title }}</h1><p>{{ current.subtitle }}</p></div><span class="page-version">V1 <span>منظومة الإنتاج</span></span></div>
@@ -133,9 +153,11 @@ function navigate(key: string) { openPage(key); changingPassword.value = false; 
         <AlertsView v-else-if="active === 'alerts'" :api="api" />
         <ChemicalVarianceView v-else-if="active === 'chemical-variance'" :api="api" />
         <TankBalances v-else-if="active === 'tank-balances'" :api="api" />
+        <PendingWork v-else-if="active === 'pending'" :api="api" :title-of="titleOf" @open="openWork" @loaded="pendingTotal = $event" />
+        <UnitPerformance v-else-if="active === 'unit-performance'" :api="api" />
         <MovementSummary v-else-if="active === 'movement-summary'" :api="api" />
         <VesselCalls v-else-if="active === 'vessels'" :api="api" />
-        <ResourceView v-else-if="resource" :resource="resource" :api="api" />
+        <ResourceView v-else-if="resource" :resource="resource" :initial-status="openStatus" :api="api" />
       </main><footer class="workspace-footer"><span>IDPS — Integrated Data and Production System</span><span>مصفاة الزاوية · Africa/Tripoli</span></footer>
     </div>
   </div>

@@ -54,7 +54,8 @@ class ReforecastEvent implements ShouldQueue
             $period = $asOf->startOfMonth()->addMonth()->format('Y-m');
             $plan = DB::table('production_target_plans')->where('facility_id', $event['facility_id'])->whereNull('unit_id')->where('period_month', $period)->where('status', 'approved')->where('available_at', '<=', $asOf)->where('approved_at', '<=', $asOf)->orderByDesc('revision_no')->first();
             $queue = [];
-            foreach (DB::table('product_catalog')->where('active', true)->orderBy('code')->get() as $product) {
+            // Additives are bought and 'other' streams belong to a single unit: neither is a refinery output to forecast.
+            foreach (DB::table('product_catalog')->where('active', true)->whereNotIn('stage', ['blend_additive', 'other'])->orderBy('code')->get() as $product) {
                 $command = hash('sha256', AiController::canonical(['outbox_key' => $outbox->event_key, 'product_code' => $product->code, 'period_month' => $period, 'time_granularity' => 'monthly', 'horizon' => 'next_month', 'plan_id' => $plan?->id]));
                 if (DB::table('forecast_runs')->where('command_sha256', $command)->exists()) {
                     continue;

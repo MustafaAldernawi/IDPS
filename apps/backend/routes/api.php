@@ -19,7 +19,9 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\VesselCallController;
 use App\Http\Middleware\ApiIdentity;
 use App\Services\EngineeringService;
+use App\Services\PendingWork;
 use App\Services\TankLedger;
+use App\Services\UnitPerformance;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -108,12 +110,14 @@ Route::prefix('v1')->group(function () {
         Route::get('comparisons/actual-target', [EngineeringService::class, 'comparison']);
         Route::get('tank-balances', [TankLedger::class, 'balances']);
         Route::get('movement-summary', [TankLedger::class, 'summary']);
+        Route::get('unit-performance', [UnitPerformance::class, 'show']);
+        Route::get('pending-work', [PendingWork::class, 'index']);
         Route::get('vessel-calls', [VesselCallController::class, 'index']);
         Route::post('vessel-calls', [VesselCallController::class, 'store']);
         Route::post('vessel-calls/{id}/{action}', [VesselCallController::class, 'transition'])->whereUuid('id');
-        Route::get('{resource}/{id}/history', [OperationsController::class, 'history'])->where('resource', 'product-receipts|quality-releases|product-shipments|utility-outputs|crude-receipts|tank-transfers|tank-measurements|production-records|crude-feed-records|energy-records|loss-records|chemical-records|quality-samples|blend-batches|plans')->whereUuid('id');
-        Route::get('{resource}', [OperationsController::class, 'index'])->where('resource', 'product-receipts|quality-releases|product-shipments|utility-outputs|crude-receipts|tank-transfers|tank-measurements|production-records|crude-feed-records|energy-records|loss-records|chemical-records|quality-samples|blend-batches|plans|events');
-        Route::post('{resource}', [OperationsController::class, 'store'])->where('resource', 'product-receipts|quality-releases|product-shipments|utility-outputs|crude-receipts|tank-transfers|tank-measurements|production-records|crude-feed-records|energy-records|loss-records|chemical-records|quality-samples|blend-batches|plans|events');
-        Route::post('{resource}/{id}/{action}', [OperationsController::class, 'transition'])->where('resource', 'product-receipts|quality-releases|product-shipments|utility-outputs|crude-receipts|tank-transfers|tank-measurements|production-records|crude-feed-records|energy-records|loss-records|chemical-records|quality-samples|blend-batches|plans|events');
+        Route::get('{resource}/{id}/history', [OperationsController::class, 'history'])->where('resource', 'unit-operations|unit-feed-targets|product-receipts|quality-releases|product-shipments|utility-outputs|crude-receipts|tank-transfers|tank-measurements|production-records|crude-feed-records|energy-records|loss-records|chemical-records|quality-samples|blend-batches|plans')->whereUuid('id');
+        Route::get('{resource}', [OperationsController::class, 'index'])->where('resource', 'unit-operations|unit-feed-targets|product-receipts|quality-releases|product-shipments|utility-outputs|crude-receipts|tank-transfers|tank-measurements|production-records|crude-feed-records|energy-records|loss-records|chemical-records|quality-samples|blend-batches|plans|events');
+        Route::post('{resource}', [OperationsController::class, 'store'])->where('resource', 'unit-operations|unit-feed-targets|product-receipts|quality-releases|product-shipments|utility-outputs|crude-receipts|tank-transfers|tank-measurements|production-records|crude-feed-records|energy-records|loss-records|chemical-records|quality-samples|blend-batches|plans|events');
+        Route::post('{resource}/{id}/{action}', [OperationsController::class, 'transition'])->where('resource', 'unit-operations|unit-feed-targets|product-receipts|quality-releases|product-shipments|utility-outputs|crude-receipts|tank-transfers|tank-measurements|production-records|crude-feed-records|energy-records|loss-records|chemical-records|quality-samples|blend-batches|plans|events');
     });
 });
