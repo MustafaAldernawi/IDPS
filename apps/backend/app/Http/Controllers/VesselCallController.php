@@ -87,6 +87,44 @@ class VesselCallController extends Controller
         });
     }
 
+    /** Replaces wrongly entered times or the berth of steps already taken. The audit log keeps the old values and the reason. */
+    public function correct(Request $request, string $id): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $id): JsonResponse {
+            $row = DB::table('vessel_calls')->where('id', $id)->lockForUpdate()->first();
+            abort_unless($row, 404);
+            self::authorizeFacility($request, $row->facility_id);
+            $taken = array_search($row->status, array_column(self::STEPS, 1), true);
+            abort_if($taken === false, 409, 'لا توجد خطوات مسجّلة لتصحيحها.');
+            $columns = array_column(self::STEPS, 2);
+            $rules = ['lock_version' => 'required|integer', 'reason' => 'required|string|min:10|max:2000', 'berth_id' => $taken >= 1 ? 'sometimes|required|uuid|exists:berths,id' : 'prohibited'];
+            foreach ($columns as $position => $column) {
+                $rules[$column] = $position <= $taken ? 'sometimes|required|date|before_or_equal:now' : 'prohibited';
+            }
+            $data = $request->validate($rules);
+            abort_unless((int) $data['lock_version'] === $row->lock_version, 409, 'تغيّرت الرحلة. حدّث الصفحة ثم أعد المحاولة.');
+            $values = array_map(self::utc(...), array_intersect_key($data, array_flip($columns))) + array_intersect_key($data, ['berth_id' => true]);
+            $changes = array_filter($values, fn (string $value, string $column) => $value !== $row->{$column}, ARRAY_FILTER_USE_BOTH);
+            abort_if($changes === [], 422, 'لم يتغيّر أي وقت أو مرسى.');
+            $after = array_merge((array) $row, $changes);
+            $times = array_values(array_filter(array_map(fn (string $column) => $after[$column], $columns)));
+            $ordered = $times;
+            sort($ordered);
+            abort_unless($times === $ordered, 422, 'ترتيب الأوقات غير صحيح: الوصول ثم الرسو ثم بدء العملية ثم المغادرة.');
+            if (isset($changes['berth_id']) || isset($changes['berthed_at']) || ($after['berthed_at'] !== null && isset($changes['departed_at']))) {
+                abort_if($after['berth_id'] === null || $after['berthed_at'] === null, 422, 'أدخل المرسى ووقت الرسو معًا.');
+                self::berth($after['berth_id'], $row->facility_id, isset($changes['berth_id']));
+                self::ensureBerthFree($after['berth_id'], $id, $after['berthed_at'], $after['departed_at'] ?? $after['berthed_at']);
+            }
+            $changes += ['lock_version' => $row->lock_version + 1, 'updated_at' => now('UTC')->format('Y-m-d H:i:s.u')];
+            DB::table('vessel_calls')->where('id', $id)->update($changes);
+            $after = array_merge($after, $changes);
+            Governance::audit($request, 'correct', 'vessel-calls', $id, (array) $row, $after, $data['reason']);
+
+            return response()->json(['data' => $after]);
+        });
+    }
+
     /** The berth row stays locked, so two vessels cannot take the same berth at once. */
     private static function berth(?string $id, string $facilityId, bool $needsActive = true): void
     {

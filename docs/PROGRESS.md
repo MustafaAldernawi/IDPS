@@ -278,3 +278,11 @@ Production, crude and plans expose scope-filtered revision and decision history.
 - A forecast needs approved actuals for the three months before the target, entered before the target month starts. Approving 2021–2023 today does not make it point-in-time history, so an approved model stays `not_ready` until such history accumulates.
 - The training screen now shows a method comparison and hides the datasets tab from users without `dataset.read`.
 - Verified: start, stop and restart; backup and restore with matching counts; access of the new roles.
+
+## Batch 28 — correcting vessel times
+
+- A marine operator can correct the times and the berth of steps already recorded, with a written reason. The status does not change, and the audit log keeps the old and new values.
+- Refused: times out of order or in the future, clearing a time, a disabled berth, and a stay that overlaps another vessel. Occupancy follows the corrected times at once.
+- Calls recorded before berths existed can now be given a berth and berthing time, so they count in occupancy.
+- New endpoint `POST /vessel-calls/{id}/correct`. No migration and no new permission.
+- Verification: 113 of 114 backend tests passed locally; the remaining one requires MySQL 8.4. Frontend lint, 42 tests and build passed. The form was checked in a browser with synthetic data.

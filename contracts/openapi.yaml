@@ -1215,6 +1215,33 @@ paths:
       responses:
         '201': {description: Scheduled call}
         '422': {$ref: '#/components/responses/Invalid'}
+  /vessel-calls/{id}/correct:
+    post:
+      tags: [Distribution]
+      summary: Correct wrongly entered times or the berth of steps already taken; needs marine.write
+      description: Send only the values that change. The status stays the same and the audit log keeps the old values.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lock_version, reason]
+              properties:
+                lock_version: {type: integer}
+                reason: {type: string, minLength: 10, maxLength: 2000}
+                arrived_at: {type: string, format: date-time}
+                berthed_at: {type: string, format: date-time}
+                operation_started_at: {type: string, format: date-time}
+                departed_at: {type: string, format: date-time}
+                berth_id: {type: string, format: uuid}
+      responses:
+        '200': {description: Corrected call}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {description: 'Stale version, no step taken yet, or the berth was used by another vessel'}
+        '422': {$ref: '#/components/responses/Invalid'}
   /vessel-calls/{id}/{action}:
     post:
       tags: [Distribution]

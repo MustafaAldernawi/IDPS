@@ -129,6 +129,42 @@ class MarineOperationsTest extends TestCase
         $this->step($fourth, 'berth', 2, '2026-03-06T00:00:00Z', 2)->assertUnprocessable();
     }
 
+    public function test_recorded_times_are_corrected_with_a_reason_and_stay_consistent(): void
+    {
+        $times = ['arrive' => '2026-03-01T00:00:00Z', 'berth' => '2026-03-02T00:00:00Z', 'start' => '2026-03-02T03:00:00Z', 'depart' => '2026-03-20T00:00:00Z'];
+        $id = $this->vessel(0, 'load_crude', $times);
+        $fix = fn (string $call, int $version, array $fields) => $this->actingAs($this->operator)->postJson("/api/v1/vessel-calls/$call/correct", $fields + ['lock_version' => $version, 'reason' => 'أُدخل اليوم بالخطأ']);
+        $fix($id, 5, ['departed_at' => '2026-03-02T02:00:00Z'])->assertUnprocessable();
+        $fix($id, 5, ['departed_at' => '2026-05-01T00:00:00Z'])->assertUnprocessable();
+        $fix($id, 5, ['departed_at' => null])->assertUnprocessable();
+        $fix($id, 5, ['departed_at' => '2026-03-20T00:00:00Z'])->assertUnprocessable();
+        $fix($id, 5, ['departed_at' => '2026-03-08T00:00:00Z', 'reason' => 'قصير'])->assertUnprocessable();
+        $fix($id, 4, ['departed_at' => '2026-03-08T00:00:00Z'])->assertConflict();
+        $fix($id, 5, ['departed_at' => '2026-03-08T00:00:00Z'])->assertOk()->assertJsonPath('data.status', 'departed')->assertJsonPath('data.lock_version', 6);
+        $log = DB::table('audit_logs')->where('resource_id', $id)->where('action', 'correct')->sole();
+        $this->assertSame(['2026-03-20 00:00:00.000000', '2026-03-08 00:00:00.000000', 'أُدخل اليوم بالخطأ'], [json_decode($log->before_json)->departed_at, json_decode($log->after_json)->departed_at, $log->reason]);
+        $occupancy = $this->getJson('/api/v1/berth-occupancy?period_from=2026-03&period_to=2026-03')->assertOk()->json('data.berths.0.occupancy_pct');
+        $this->assertSame('19.35', $occupancy);
+
+        // The freed days may be used by another vessel, and then the first one cannot take them back.
+        $next = $this->vessel(0, 'load_crude', ['arrive' => '2026-03-08T00:00:00Z', 'berth' => '2026-03-10T00:00:00Z']);
+        $fix($id, 6, ['departed_at' => '2026-03-12T00:00:00Z'])->assertConflict();
+        $fix($next, 3, ['berthed_at' => '2026-03-09T00:00:00Z', 'operation_started_at' => '2026-03-09T00:00:00Z'])->assertUnprocessable();
+        $fix($next, 3, ['berthed_at' => '2026-03-07T00:00:00Z', 'arrived_at' => '2026-03-06T00:00:00Z'])->assertConflict();
+        DB::table('berths')->where('id', $this->berths[1])->update(['active' => false]);
+        $fix($next, 3, ['berth_id' => $this->berths[1]])->assertUnprocessable();
+        $fix($next, 3, ['berth_id' => $this->berths[2], 'berthed_at' => '2026-03-09T00:00:00Z'])->assertOk();
+
+        // A call from before berths existed can be placed afterwards, but only with both the berth and the time.
+        DB::table('vessel_calls')->where('id', $id)->update(['berth_id' => null, 'berthed_at' => null]);
+        $fix($id, 6, ['berthed_at' => '2026-03-02T00:00:00Z'])->assertUnprocessable();
+        $fix($id, 6, ['berthed_at' => '2026-03-02T00:00:00Z', 'berth_id' => $this->berths[0]])->assertOk();
+
+        $scheduled = $this->vessel(0, 'load_crude', []);
+        $fix($scheduled, 1, ['arrived_at' => '2026-03-01T00:00:00Z'])->assertConflict();
+        $this->actingAs($this->reviewer)->postJson("/api/v1/vessel-calls/$id/correct", ['lock_version' => 7, 'reason' => 'أُدخل اليوم بالخطأ', 'arrived_at' => '2026-03-01T01:00:00Z'])->assertForbidden();
+    }
+
     public function test_closures_do_not_overlap_and_end_once(): void
     {
         $closure = ['berth_id' => $this->berths[0], 'reason_code' => 'planned_maintenance', 'started_at' => '2026-03-10T00:00:00Z'];

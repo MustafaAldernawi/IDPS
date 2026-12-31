@@ -19,16 +19,23 @@ const fields: Field[] = [
   { key: 'source_reference', label: 'رقم المستند', required: true },
   { key: 'notes', label: 'ملاحظات', type: 'textarea' },
 ]
+const correction: [string, string] = ['correct', 'تصحيح الأوقات']
 const steps: Record<string, [string, string][]> = {
   scheduled: [['arrive', 'تسجيل الوصول'], ['reschedule', 'تغيير الموعد'], ['cancel', 'إلغاء الرحلة']],
-  arrived: [['berth', 'تسجيل الرسو']],
-  berthed: [['start', 'بدء الشحن أو التفريغ']],
-  operating: [['depart', 'تسجيل المغادرة']],
+  arrived: [['berth', 'تسجيل الرسو'], correction],
+  berthed: [['start', 'بدء الشحن أو التفريغ'], correction],
+  operating: [['depart', 'تسجيل المغادرة'], correction],
+  departed: [correction],
 }
+/** Recorded times in step order; a call may correct only the steps it has already taken. */
+const recorded: [string, string][] = [['arrived_at', 'وقت الوصول'], ['berthed_at', 'وقت الرسو'], ['operation_started_at', 'وقت بدء العملية'], ['departed_at', 'وقت المغادرة']]
 const rows = ref<Row[]>([]), selected = ref<Row | null>(null), total = ref(0), page = ref(1), lastPage = ref(1)
 const status = ref(''), creating = ref(false), busy = ref(false), loading = ref(false), error = ref(''), success = ref('')
 const errors = ref<Record<string, string[]>>({}), step = reactive({ action: '', at: '', reason: '', berth: '' }), berths = ref<Row[]>([])
-const needsReason = computed(() => ['reschedule', 'cancel'].includes(step.action))
+const times = reactive<Record<string, string>>({})
+const correctable = computed(() => recorded.slice(0, ['arrived', 'berthed', 'operating', 'departed'].indexOf(String(selected.value?.status)) + 1))
+const asInput = (value: unknown) => { const date = new Date(`${String(value ?? '').replace(' ', 'T')}Z`); return Number.isNaN(date.getTime()) ? '' : new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16) }
+const needsReason = computed(() => ['reschedule', 'cancel', 'correct'].includes(step.action))
 const message = (e: unknown, fallback: string) => e instanceof ApiError ? Object.values(e.fields)[0]?.[0] ?? e.message : fallback
 let requestNumber = 0
 async function load() {
@@ -44,8 +51,9 @@ async function load() {
 void load()
 function open(row: Row) { selected.value = row; creating.value = false; error.value = ''; success.value = ''; Object.assign(step, { action: '', at: '', reason: '', berth: String(row.berth_id ?? '') }) }
 async function choose(action: string) {
-  step.action = action
-  if (action !== 'berth' || berths.value.length) return
+  step.action = action; error.value = ''
+  if (action === 'correct') for (const [key] of recorded) times[key] = asInput(selected.value?.[key])
+  if (!['berth', 'correct'].includes(action) || berths.value.length) return
   try { berths.value = rowsOf(await props.api('/catalogs/berths')) } catch (e) { error.value = message(e, 'تعذر تحميل المراسي.') }
 }
 async function save(value: Row) {
@@ -54,11 +62,16 @@ async function save(value: Row) {
   catch (e) { error.value = message(e, 'تعذر حفظ الرحلة.'); if (e instanceof ApiError) errors.value = e.fields }
   finally { busy.value = false }
 }
+/** Only what the user changed, so seconds in untouched times are kept. */
+function corrections(row: Row) {
+  const changed = correctable.value.filter(([key]) => times[key] && times[key] !== asInput(row[key])).map(([key]) => [key, new Date(times[key]!).toISOString()])
+  return { ...Object.fromEntries(changed), ...(step.berth && step.berth !== String(row.berth_id ?? '') ? { berth_id: step.berth } : {}) }
+}
 async function advance() {
   if (!selected.value) return
   busy.value = true; error.value = ''
   try {
-    await props.api(`/vessel-calls/${selected.value.id}/${step.action}`, { method: 'POST', body: { lock_version: selected.value.lock_version, reason: step.reason || null, ...(step.action === 'cancel' ? {} : { at: new Date(step.at).toISOString() }), ...(step.action === 'berth' ? { berth_id: step.berth } : {}) } })
+    await props.api(`/vessel-calls/${selected.value.id}/${step.action}`, { method: 'POST', body: { lock_version: selected.value.lock_version, reason: step.reason || null, ...(step.action === 'correct' ? corrections(selected.value) : step.action === 'cancel' ? {} : { at: new Date(step.at).toISOString() }), ...(step.action === 'berth' ? { berth_id: step.berth } : {}) } })
     selected.value = null; success.value = 'حُفظت حالة الرحلة.'; await load()
   } catch (e) { error.value = message(e, 'تعذر تحديث الرحلة.') }
   finally { busy.value = false }
@@ -90,9 +103,10 @@ async function advance() {
       <form v-if="mayWrite && steps[String(selected.status)]" class="review-actions" @submit.prevent="advance">
         <div class="button-row"><button v-for="[action, title] in steps[String(selected.status)]" :key="action" type="button" class="button secondary" :aria-pressed="step.action === action" @click="choose(action)">{{ title }}</button></div>
         <template v-if="step.action">
-          <label v-if="step.action !== 'cancel'">{{ step.action === 'reschedule' ? 'الموعد الجديد' : 'الوقت الفعلي' }}<input v-model="step.at" type="datetime-local" required /></label>
-          <label v-if="step.action === 'berth'">المرسى<select v-model="step.berth" required><option value="">اختر المرسى</option><option v-for="berth in berths.filter(item => item.active && item.facility_id === selected?.facility_id)" :key="String(berth.id)" :value="String(berth.id)">{{ berth.name_ar }}</option></select></label>
-          <label v-if="needsReason">السبب<textarea v-model="step.reason" rows="2" required minlength="10" maxlength="2000" /><small>عشرة أحرف على الأقل.</small></label>
+          <template v-if="step.action === 'correct'"><label v-for="[key, title] in correctable" :key="key">{{ title }}<input v-model="times[key]" :name="key" type="datetime-local" :required="Boolean(selected[key])" /></label></template>
+          <label v-else-if="step.action !== 'cancel'">{{ step.action === 'reschedule' ? 'الموعد الجديد' : 'الوقت الفعلي' }}<input v-model="step.at" type="datetime-local" required /></label>
+          <label v-if="step.action === 'berth' || (step.action === 'correct' && correctable.length > 1)">المرسى<select v-model="step.berth" :required="step.action === 'berth' || Boolean(selected.berthed_at)"><option value="">اختر المرسى</option><option v-for="berth in berths.filter(item => (item.active || item.id === selected?.berth_id) && item.facility_id === selected?.facility_id)" :key="String(berth.id)" :value="String(berth.id)">{{ berth.name_ar }}</option></select></label>
+          <label v-if="needsReason">السبب<textarea v-model="step.reason" rows="2" required minlength="10" maxlength="2000" /><small>عشرة أحرف على الأقل.{{ step.action === 'correct' ? ' القيم القديمة تبقى في سجل التدقيق.' : '' }}</small></label>
           <div class="button-row"><button class="button primary" :disabled="busy">{{ busy ? 'جارٍ الحفظ…' : 'حفظ' }}</button></div>
         </template>
       </form>

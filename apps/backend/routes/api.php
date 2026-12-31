@@ -119,6 +119,7 @@ Route::prefix('v1')->group(function () {
         Route::post('berth-closures/{id}/{action}', [BerthController::class, 'transitionClosure'])->whereUuid('id');
         Route::get('vessel-calls', [VesselCallController::class, 'index']);
         Route::post('vessel-calls', [VesselCallController::class, 'store']);
+        Route::post('vessel-calls/{id}/correct', [VesselCallController::class, 'correct'])->whereUuid('id');
         Route::post('vessel-calls/{id}/{action}', [VesselCallController::class, 'transition'])->whereUuid('id');
         Route::get('{resource}/{id}/history', [OperationsController::class, 'history'])->where('resource', 'crude-shipments|unit-operations|unit-feed-targets|product-receipts|quality-releases|product-shipments|utility-outputs|crude-receipts|tank-transfers|tank-measurements|production-records|crude-feed-records|energy-records|loss-records|chemical-records|quality-samples|blend-batches|plans')->whereUuid('id');
         Route::get('{resource}', [OperationsController::class, 'index'])->where('resource', 'crude-shipments|unit-operations|unit-feed-targets|product-receipts|quality-releases|product-shipments|utility-outputs|crude-receipts|tank-transfers|tank-measurements|production-records|crude-feed-records|energy-records|loss-records|chemical-records|quality-samples|blend-batches|plans|events');
