@@ -23,6 +23,9 @@ function Start-Managed($name,$exe,$arguments,$directory){
  if(Active-Owned $name){Write-Output "$name already managed"; return}
  $out=Join-Path $stateDir "$name.stdout.log";$err=Join-Path $stateDir "$name.stderr.log"
  $process=Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory $directory -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
+ # Windows may not know the program path in the first moments; an empty path would make stop skip this process.
+ for($wait=0;$wait -lt 50 -and -not $process.Path -and -not $process.HasExited;$wait++){Start-Sleep -Milliseconds 100;$process.Refresh()}
+ if($process.HasExited){throw "$name stopped at once; inspect $err"}
  $record[$name]=@{pid=$process.Id;started=$process.StartTime.ToUniversalTime().ToString('o');path=$process.Path}
  Save-State
  Write-Output "$name started"
