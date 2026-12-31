@@ -1,16 +1,22 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, inject, onMounted, ref, type ComputedRef } from 'vue'
 import { ApiError, rowsOf, type Api, type Row } from '../lib/api'
 import { display } from '../lib/presentation'
 import ResourceView from './ResourceView.vue'
 import StatusBadge from './StatusBadge.vue'
+import RolesView from './RolesView.vue'
+import DepartmentsView from './DepartmentsView.vue'
+import TransferForm from './TransferForm.vue'
 import type { Resource } from '../lib/resources'
 
-const props = defineProps<{ api: Api }>()
-const tab = ref('users'), users = ref<Row[]>([]), roles = ref<Row[]>([]), assignments = ref<Row[]>([]), facilities = ref<Row[]>([]), units = ref<Row[]>([])
+const props = defineProps<{ api: Api; currentUserId?: string }>()
+const permissions = inject<ComputedRef<string[]>>('permissions')
+const canManageUsers = computed(() => permissions?.value.some(item => item === 'users.manage' || item === '*') ?? false)
+const accessTabs = [{ key: 'users', title: 'المستخدمون' }, { key: 'roles', title: 'الأدوار والصلاحيات' }, { key: 'departments', title: 'الأقسام' }]
+const tab = ref(canManageUsers.value ? 'users' : 'facilities'), users = ref<Row[]>([]), roles = ref<Row[]>([]), assignments = ref<Row[]>([]), facilities = ref<Row[]>([]), units = ref<Row[]>([])
 const name = ref(''), email = ref(''), password = ref(''), userId = ref(''), roleId = ref(''), facilityId = ref(''), unitId = ref(''), reason = ref('')
 const error = ref(''), success = ref(''), busy = ref(false), userSearch = ref('')
-const actionUser = ref<Row | null>(null), actionAssignment = ref<Row | null>(null), actionReason = ref('')
+const transferUser = ref<Row | null>(null), actionUser = ref<Row | null>(null), actionAssignment = ref<Row | null>(null), actionReason = ref('')
 
 const catalogs: Resource[] = [
   { key: 'facilities', title: 'المرافق', subtitle: '', endpoint: '/catalogs/facilities', group: '', icon: '', columns: ['code', 'name_ar'], fields: [{ key: 'code', label: 'الرمز', required: true }, { key: 'name_ar', label: 'الاسم العربي', required: true }] },
@@ -37,7 +43,19 @@ async function load() {
   }
 }
 
-onMounted(load)
+onMounted(() => { if (canManageUsers.value) return load() })
+
+function selectTab(key: string) {
+  tab.value = key
+  success.value = ''
+  if (key === 'users') load()
+}
+
+async function transferred() {
+  transferUser.value = null
+  await load()
+  success.value = 'نُقل المستخدم وطُبّقت صلاحياته الجديدة فورًا.'
+}
 
 async function createUser() {
   busy.value = true; error.value = ''; success.value = ''
@@ -123,15 +141,19 @@ async function revokeAssignment() {
 <template>
   <section>
     <div class="tabs" role="tablist" aria-label="الإدارة">
-      <button role="tab" :aria-selected="tab === 'users'" :class="{ active: tab === 'users' }" @click="tab = 'users'">المستخدمون والصلاحيات</button>
-      <button v-for="item in catalogs" :key="item.key" role="tab" :aria-selected="tab === item.key" :class="{ active: tab === item.key }" @click="tab = item.key">{{ item.title }}</button>
+      <template v-if="canManageUsers"><button v-for="item in accessTabs" :key="item.key" role="tab" :aria-selected="tab === item.key" :class="{ active: tab === item.key }" @click="selectTab(item.key)">{{ item.title }}</button></template>
+      <button v-for="item in catalogs" :key="item.key" role="tab" :aria-selected="tab === item.key" :class="{ active: tab === item.key }" @click="selectTab(item.key)">{{ item.title }}</button>
     </div>
 
     <ResourceView v-if="catalog" :resource="catalog" :api="api" />
+    <RolesView v-else-if="tab === 'roles'" :api="api" />
+    <DepartmentsView v-else-if="tab === 'departments'" :api="api" />
 
     <template v-else>
       <p v-if="error" class="notice danger" role="alert">{{ error }}</p>
       <p v-if="success" class="notice positive" role="status">{{ success }}</p>
+
+      <TransferForm v-if="transferUser" :key="String(transferUser.id)" :api="api" :user="transferUser" :roles="roles" :assignments="assignments" :facilities="facilities" :units="units" @done="transferred" @cancel="transferUser = null" />
 
       <!-- User Status / Revoke Dialog -->
       <div v-if="actionUser" class="panel record-form">
@@ -185,13 +207,13 @@ async function revokeAssignment() {
             <label>المستخدم
               <select v-model="userId" required>
                 <option value="">اختر المستخدم</option>
-                <option v-for="user in users" :key="String(user.id)" :value="String(user.id)">{{ user.name }} · {{ user.email }}</option>
+                <option v-for="user in users.filter(row => row.id !== currentUserId)" :key="String(user.id)" :value="String(user.id)">{{ user.name }} · {{ user.email }}</option>
               </select>
             </label>
             <label>الدور الوظيفي
               <select v-model="roleId" required>
                 <option value="">اختر الدور</option>
-                <option v-for="role in roles" :key="String(role.id)" :value="String(role.id)">{{ role.name_ar ?? role.code }}</option>
+                <option v-for="role in roles.filter(row => row.active !== false && row.active !== 0)" :key="String(role.id)" :value="String(role.id)">{{ role.name_ar ?? role.code }}</option>
               </select>
             </label>
             <label>نطاق المرفق
@@ -235,6 +257,7 @@ async function revokeAssignment() {
               <tr>
                 <th>الاسم</th>
                 <th>البريد الإلكتروني</th>
+                <th>القسم</th>
                 <th>الحالة</th>
                 <th>الإجراء</th>
               </tr>
@@ -243,11 +266,16 @@ async function revokeAssignment() {
               <tr v-for="user in users" :key="String(user.id)">
                 <td>{{ user.name }}</td>
                 <td dir="ltr">{{ user.email }}</td>
+                <td>{{ user.department_name ?? '—' }}</td>
                 <td><StatusBadge :value="user.active ? 'active' : 'inactive'" /></td>
                 <td>
-                  <button class="text-button" :disabled="busy" @click="actionUser = user; actionReason = ''; actionAssignment = null">
-                    {{ user.active ? 'تعطيل الحساب' : 'تفعيل الحساب' }}
-                  </button>
+                  <span v-if="user.id === currentUserId" class="muted">حسابك — يعدّله مدير آخر</span>
+                  <template v-else>
+                    <button class="text-button" :disabled="busy" @click="transferUser = user; actionUser = null; actionAssignment = null">نقل</button>
+                    <button class="text-button" :disabled="busy" @click="actionUser = user; actionReason = ''; actionAssignment = null; transferUser = null">
+                      {{ user.active ? 'تعطيل الحساب' : 'تفعيل الحساب' }}
+                    </button>
+                  </template>
                 </td>
               </tr>
             </tbody>
@@ -279,7 +307,7 @@ async function revokeAssignment() {
                 <td>{{ assignment.facility_name_ar ?? assignment.facility_code ?? (assignment.facility_id ? assignment.facility_id : 'نطاق عام') }}</td>
                 <td>{{ assignment.unit_name_ar ?? assignment.unit_code ?? (assignment.unit_id ? assignment.unit_id : 'كل الوحدات') }}</td>
                 <td>
-                  <button class="text-button danger-text" :disabled="busy" @click="actionAssignment = assignment; actionReason = ''; actionUser = null">
+                  <button v-if="assignment.user_id !== currentUserId" class="text-button danger-text" :disabled="busy" @click="actionAssignment = assignment; actionReason = ''; actionUser = null; transferUser = null">
                     إلغاء الإسناد
                   </button>
                 </td>

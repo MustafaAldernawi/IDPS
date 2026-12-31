@@ -46,6 +46,6 @@ class Governance
 
     public static function identity(User $user): array
     {
-        return ['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'roles' => DB::table('user_roles as ur')->join('roles as r', 'r.id', '=', 'ur.role_id')->where('ur.user_id', $user->id)->distinct()->pluck('r.code')->all(), 'permissions' => DB::table('user_roles as ur')->join('role_permissions as rp', 'rp.role_id', '=', 'ur.role_id')->join('permissions as p', 'p.id', '=', 'rp.permission_id')->where('ur.user_id',$user->id)->distinct()->pluck('p.code')->all()];
+        return ['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'department_name' => DB::table('departments')->where('id', $user->department_id)->value('name_ar'), 'role_names' => DB::table('user_roles as ur')->join('roles as r', 'r.id', '=', 'ur.role_id')->where('ur.user_id', $user->id)->where('r.active', true)->distinct()->pluck('r.name_ar')->all(), 'roles' => DB::table('user_roles as ur')->join('roles as r', 'r.id', '=', 'ur.role_id')->where('ur.user_id', $user->id)->distinct()->pluck('r.code')->all(), 'permissions' => DB::table('user_roles as ur')->join('role_permissions as rp', 'rp.role_id', '=', 'ur.role_id')->join('permissions as p', 'p.id', '=', 'rp.permission_id')->where('ur.user_id',$user->id)->distinct()->pluck('p.code')->all()];
     }
 }

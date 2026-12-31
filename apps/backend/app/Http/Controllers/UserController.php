@@ -3,10 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\AccessControl;
 use App\Services\Governance;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class UserController extends Controller
 {
@@ -14,7 +14,7 @@ class UserController extends Controller
     {
         Governance::authorize($request, 'users.manage');
 
-        $usersQuery = User::select('id', 'name', 'email', 'active');
+        $usersQuery = User::select('id', 'name', 'email', 'active', 'department_id')->selectSub(DB::table('departments')->select('name_ar')->whereColumn('departments.id', 'users.department_id'), 'department_name');
         if ($request->filled('q')) {
             $q = $request->input('q');
             $usersQuery->where(function ($sub) use ($q) {
@@ -59,7 +59,7 @@ class UserController extends Controller
     {
         Governance::authorize($request, 'users.manage');
         $data = $request->validate(['name' => 'required|string|max:255', 'email' => 'required|email|unique:users,email', 'password' => 'required|string|min:12|max:128']);
-        $user = DB::transaction(function () use ($data, $request) {
+        $user = AccessControl::change($request, function () use ($data, $request) {
             $user = User::create($data);
             Governance::audit($request, 'created', 'users', $user->id, null, ['name' => $user->name, 'email' => $user->email]);
 
@@ -72,24 +72,28 @@ class UserController extends Controller
     public function toggleStatus(Request $request, string $id)
     {
         Governance::authorize($request, 'users.manage');
-        $user = User::findOrFail($id);
-        abort_if($user->id === $request->user()->id, 403, 'Cannot change your own active status.');
+        AccessControl::denySelf($request, $id);
         $data = $request->validate([
             'active' => 'required|boolean',
             'reason' => 'required|string|min:10|max:2000',
         ]);
-        $oldActive = $user->active;
-        $user->active = (bool) $data['active'];
-        $user->save();
-        Governance::audit(
-            $request,
-            $user->active ? 'user_activated' : 'user_deactivated',
-            'users',
-            $user->id,
-            ['active' => $oldActive],
-            ['active' => $user->active],
-            $data['reason']
-        );
+        $user = AccessControl::change($request, function () use ($request, $id, $data) {
+            $user = User::lockForUpdate()->findOrFail($id);
+            $oldActive = $user->active;
+            $user->active = (bool) $data['active'];
+            $user->save();
+            Governance::audit(
+                $request,
+                $user->active ? 'user_activated' : 'user_deactivated',
+                'users',
+                $user->id,
+                ['active' => $oldActive],
+                ['active' => $user->active],
+                $data['reason']
+            );
+
+            return $user;
+        });
 
         return response()->json(['data' => $user]);
     }
@@ -97,27 +101,54 @@ class UserController extends Controller
     public function assignRole(Request $request, string $id)
     {
         Governance::authorize($request, 'users.manage');
+        AccessControl::denySelf($request, $id);
         abort_unless(User::find($id), 404);
         $data = $request->validate(['role_id' => 'required|uuid|exists:roles,id', 'facility_id' => 'nullable|uuid|exists:facilities,id', 'unit_id' => 'nullable|uuid|exists:refinery_units,id', 'reason' => 'required|string|min:10|max:2000']);
-        if (! empty($data['unit_id'])) {
-            abort_unless(DB::table('refinery_units')->where('id', $data['unit_id'])->value('facility_id') === ($data['facility_id'] ?? null), 422, 'Unit must belong to assigned facility');
-        }DB::transaction(function () use ($request, $data, $id) {
-            DB::table('user_roles')->insertOrIgnore(['id' => (string) Str::uuid(), 'user_id' => $id, 'role_id' => $data['role_id'], 'facility_id' => $data['facility_id'] ?? null, 'unit_id' => $data['unit_id'] ?? null]);
+        AccessControl::change($request, function () use ($request, $data, $id) {
+            AccessControl::assign($id, $data['role_id'], $data);
             Governance::audit($request, 'role_assigned', 'users', $id, null, collect($data)->except('reason')->all(), $data['reason']);
         });
 
         return response()->json(['data' => ['assigned' => true]]);
     }
 
+    /** Move an employee: set the department and replace every current role assignment in one step. */
+    public function transfer(Request $request, string $id)
+    {
+        Governance::authorize($request, 'users.manage');
+        AccessControl::denySelf($request, $id);
+        $data = $request->validate(['department_id' => 'nullable|uuid', 'role_ids' => 'present|array|max:20', 'role_ids.*' => 'uuid|distinct', 'facility_id' => 'nullable|uuid|exists:facilities,id', 'unit_id' => 'nullable|uuid|exists:refinery_units,id', 'reason' => 'required|string|min:10|max:2000']);
+
+        return AccessControl::change($request, function () use ($request, $id, $data) {
+            $user = User::lockForUpdate()->findOrFail($id);
+            if (($data['department_id'] ?? null) !== $user->department_id) {
+                AccessControl::activeDepartment($data['department_id'] ?? null);
+            }
+            $columns = ['role_id', 'facility_id', 'unit_id'];
+            $before = ['department_id' => $user->department_id, 'assignments' => DB::table('user_roles')->where('user_id', $id)->get($columns)->all()];
+            $user->department_id = $data['department_id'] ?? null;
+            $user->save();
+            DB::table('user_roles')->where('user_id', $id)->delete();
+            foreach ($data['role_ids'] as $roleId) {
+                AccessControl::assign($id, $roleId, $data);
+            }
+            $after = ['department_id' => $user->department_id, 'assignments' => DB::table('user_roles')->where('user_id', $id)->get($columns)->all()];
+            Governance::audit($request, 'user_transferred', 'users', $id, $before, $after, $data['reason']);
+
+            return response()->json(['data' => $after]);
+        });
+    }
+
     public function revokeRole(Request $request, string $userId, string $assignmentId)
     {
         Governance::authorize($request, 'users.manage');
+        AccessControl::denySelf($request, $userId);
         $assignment = DB::table('user_roles')->where('id', $assignmentId)->where('user_id', $userId)->first();
         abort_unless($assignment, 404, 'Role assignment not found.');
         $data = $request->validate([
             'reason' => 'required|string|min:10|max:2000',
         ]);
-        DB::transaction(function () use ($request, $userId, $assignmentId, $assignment, $data) {
+        AccessControl::change($request, function () use ($request, $userId, $assignmentId, $assignment, $data) {
             DB::table('user_roles')->where('id', $assignmentId)->delete();
             Governance::audit(
                 $request,

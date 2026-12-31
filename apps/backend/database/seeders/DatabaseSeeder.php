@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Services\AccessControl;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -22,13 +23,15 @@ class DatabaseSeeder extends Seeder
             'AUDITOR' => ['catalogs.read', 'audit.read', 'engineering.read'],
             'MANAGEMENT_VIEWER' => ['catalogs.read', 'production.read', 'planning.read', 'events.read', 'engineering.read', 'quality.read', 'ai.read'],
         ];
+        $names = ['SYSTEM_ADMIN' => 'مدير النظام', 'PRODUCTION_ENGINEER' => 'مهندس إنتاج', 'PROCESS_ENGINEER' => 'مهندس عمليات', 'PLANNING_ENGINEER' => 'مهندس تخطيط', 'OPERATIONS_MANAGER' => 'مدير التشغيل', 'ML_OPERATOR' => 'مشغل الذكاء الاصطناعي', 'DATA_STEWARD' => 'مسؤول البيانات', 'LAB_ENGINEER' => 'مهندس مختبر', 'AUDITOR' => 'مدقق', 'MANAGEMENT_VIEWER' => 'اطلاع الإدارة'];
         foreach ($matrix as $code => $permissions) {
-            DB::table('roles')->insertOrIgnore(['id' => (string) Str::uuid(), 'code' => $code, 'name_ar' => $code]);
-            $role = DB::table('roles')->where('code', $code)->value('id');
-            foreach ($permissions as $permission) {
-                DB::table('permissions')->insertOrIgnore(['id' => (string) Str::uuid(), 'code' => $permission]);
-                DB::table('role_permissions')->insertOrIgnore(['role_id' => $role, 'permission_id' => DB::table('permissions')->where('code', $permission)->value('id')]);
+            // Existing roles are edited from the application; reseeding must never undo those edits.
+            if (DB::table('roles')->where('code', $code)->exists()) {
+                continue;
             }
+            $role = (string) Str::uuid();
+            DB::table('roles')->insert(['id' => $role, 'code' => $code, 'name_ar' => $names[$code]]);
+            AccessControl::saveVersion($role, 1, ['name_ar' => $names[$code], 'description' => null, 'department_id' => null, 'active' => true, 'permissions' => $permissions], 'النسخة الأصلية', null);
         }
         DB::table('facilities')->insertOrIgnore(['id' => (string) Str::uuid(), 'code' => 'ZAWIYA', 'name_ar' => 'مصفاة الزاوية', 'timezone_name' => 'Africa/Tripoli']);
         foreach ([['t', 'mass', 'طن'], ['kg', 'mass', 'كجم'], ['kWh', 'energy', 'kWh'], ['GJ', 'energy', 'GJ'], ['h', 'time', 'ساعة'], ['percent', 'ratio', '%'], ['L', 'volume', 'لتر']] as [$code,$dimension,$symbol]) {

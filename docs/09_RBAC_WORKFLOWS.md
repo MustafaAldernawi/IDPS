@@ -25,6 +25,16 @@
 
 `Proposed` = pending official authorization definition; no permission is enabled in production without ratification. Always enforce server-side policy, including unit-based scope.
 
+## Editable departments and roles (implemented)
+
+- Departments are organisational only; permissions come from roles. Departments and roles are disabled, never deleted.
+- `role_versions` keeps every role definition; `role_permissions` holds only the grants in effect. Edits and restores each create a new version with actor and reason.
+- Changes apply to the next API request. The menu refreshes on the next navigation.
+- Nobody can change their own assignments, department or account status, or the permissions of a role they hold. The acting administrator therefore always remains, so the last one cannot be removed.
+- Changing `SYSTEM_ADMIN` permissions needs a second user administrator who does not hold that role.
+- Known limit: a user administrator can create another account and grant it roles. This is audited, not blocked.
+- The seeder creates missing roles only and never overwrites edited ones. Grants for new permission types must be added by migration or from the roles screen.
+
 ## Approval state machines
 
 - Production, consumption and targets: `draft → submitted → approved`; rejected may lead to corrected draft/revision. Approved values immutable.

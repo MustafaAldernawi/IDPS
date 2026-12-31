@@ -25,15 +25,15 @@ Artisan::command('idps:bootstrap-local', function () {
     $root = base_path('../..');
     $path = $root.'/.local/accounts.json';
     $accounts = is_file($path) ? json_decode(file_get_contents($path), true) : [];
-    foreach (DB::table('roles')->get() as $role) {
+    foreach (DB::table('roles')->where('code', 'not like', 'ROLE\_%')->get() as $role) {
         $email = strtolower($role->code).'@idps.local';
         $user = User::where('email', $email)->first();
         if (! $user) {
             $password = bin2hex(random_bytes(12)).'!Aa1';
             $user = User::create(['name' => $role->name_ar, 'email' => $email, 'password' => $password]);
             $accounts[$role->code] = ['email' => $email, 'password' => $password];
+            DB::table('user_roles')->insert(['id' => (string) Str::uuid(), 'user_id' => $user->id, 'role_id' => $role->id]);
         }
-        DB::table('user_roles')->insertOrIgnore(['id' => (string) Str::uuid(), 'user_id' => $user->id, 'role_id' => $role->id]);
     }
     if (! is_dir(dirname($path))) {
         mkdir(dirname($path), 0700, true);

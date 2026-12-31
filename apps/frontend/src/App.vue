@@ -27,7 +27,7 @@ const navigation = [
   { key: 'transcriptions', title: 'نسخ التقارير الممسوحة', subtitle: 'نسخ بشري من صفحات موثقة ومراجعة مستقلة', group: 'البيانات والحوكمة', icon: '▤' },
   { key: 'ai', title: 'استوديو التدريب والتوقع', subtitle: 'من نسخة البيانات إلى نموذج مرشح وقرار موثق', group: 'الذكاء الاصطناعي', icon: '✧' },
   { key: 'reports', title: 'التقارير والتصدير', subtitle: 'تقارير شهرية مرتبطة بالمصدر والفترة وحالة الاعتماد', group: 'البيانات والحوكمة', icon: '▧' },
-  { key: 'admin', title: 'المستخدمون والمرجعيات', subtitle: 'إدارة الحسابات والأدوار ونطاق المرافق والوحدات', group: 'البيانات والحوكمة', icon: '⚙' },
+  { key: 'admin', title: 'المستخدمون والمرجعيات', subtitle: 'الحسابات والأقسام والأدوار ونطاق المرافق والوحدات', group: 'البيانات والحوكمة', icon: '⚙' },
   { key: 'definitions', title: 'تعريف المؤشرات', subtitle: 'نطاقات ومعاملات موثقة بإصدارات واعتماد مستقل', group: 'هندسة العمليات', icon: '∑' },
   { key: 'references', title: 'الورديات والحالة والجودة', subtitle: 'تقويم العمل وحالة الوحدات ومواصفات الجودة المعتمدة', group: 'العمليات والتخطيط', icon: '◷' },
   { key: 'daily-readiness', title: 'جاهزية البيانات اليومية', subtitle: 'تغطية القياسات الفعلية وحالات النقص', group: 'البيانات والحوكمة', icon: '▤' },
@@ -60,7 +60,15 @@ async function login() {
 async function logout() {
   try { await api('/auth/logout', { method: 'POST' }) } finally { token.value = null; user.value = null; error.value = '' }
 }
-function navigate(key: string) { active.value = key; menuOpen.value = false }
+async function refreshAccess() {
+  try {
+    const result = await api<{ user?: User }>('/auth/me')
+    if (!result.user || !user.value) return
+    user.value = result.user
+    if (!visibleNavigation.value.some(item => item.key === active.value)) active.value = visibleNavigation.value[0]?.key ?? 'overview'
+  } catch { /* Every page request is still authorized by the server and reports its own error. */ }
+}
+function navigate(key: string) { active.value = key; menuOpen.value = false; void refreshAccess() }
 </script>
 
 <template>
@@ -72,14 +80,14 @@ function navigate(key: string) { active.value = key; menuOpen.value = false }
     <a class="skip-link" href="#main-content">انتقل إلى المحتوى</a>
     <aside class="sidebar" :class="{ open: menuOpen }"><div class="brand"><img :src="'/zawiya-refinery-logo.png'" alt="شعار مصفاة الزاوية" /><div><strong>مصفاة الزاوية</strong><span>منظومة البيانات والإنتاج</span></div></div><div class="workspace-label"><span class="workspace-dot" /> مساحة العمل <strong>IDPS</strong></div><nav aria-label="القائمة الرئيسية"><div v-for="group in groups" :key="group" class="nav-group"><div class="nav-group-label">{{ group }}</div><button v-for="item in visibleNavigation.filter(item => item.group === group)" :key="item.key" :class="{ active: active === item.key }" :aria-current="active === item.key ? 'page' : undefined" @click="navigate(item.key)"><span class="nav-icon" aria-hidden="true">{{ item.icon }}</span>{{ item.title }}<span v-if="active === item.key" class="nav-active-dot" /></button></div></nav><div class="sidebar-footer"><span>منظومة دعم قرار</span><strong>إصدار التطوير المحلي</strong></div></aside>
     <div v-if="menuOpen" class="menu-backdrop" @click="menuOpen = false" />
-    <div class="workspace"><header class="topbar"><div class="breadcrumb"><button class="menu-button" aria-label="فتح القائمة" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">☰</button><span>مساحة العمل</span><span class="separator">/</span><strong>{{ current.title }}</strong></div><div class="user-area"><span class="local-chip"><i /> محلي</span><div class="user-avatar">{{ user.name?.slice(0, 1) ?? 'م' }}</div><div class="user-name"><strong>{{ user.name }}</strong><span>{{ user.roles?.join(' · ') || 'مستخدم المنظومة' }}</span></div><button class="text-button logout-button" @click="logout">خروج</button></div></header>
+    <div class="workspace"><header class="topbar"><div class="breadcrumb"><button class="menu-button" aria-label="فتح القائمة" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">☰</button><span>مساحة العمل</span><span class="separator">/</span><strong>{{ current.title }}</strong></div><div class="user-area"><span class="local-chip"><i /> محلي</span><div class="user-avatar">{{ user.name?.slice(0, 1) ?? 'م' }}</div><div class="user-name"><strong>{{ user.name }}</strong><span>{{ (user.role_names ?? user.roles)?.join(' · ') || 'مستخدم المنظومة' }}</span></div><button class="text-button logout-button" @click="logout">خروج</button></div></header>
       <main id="main-content" class="main-content"><div class="page-heading"><div><span class="eyebrow">{{ current.group }}</span><h1>{{ current.title }}</h1><p>{{ current.subtitle }}</p></div><span class="page-version">V1 <span>منظومة الإنتاج</span></span></div>
         <AnalyticsView v-if="active === 'overview'" key="overview" :api="api" overview />
         <AnalyticsView v-else-if="active === 'engineering'" key="engineering" :api="api" />
         <ImportsView v-else-if="active === 'imports'" :api="api" />
         <ReportTranscriptions v-else-if="active === 'transcriptions'" :api="api" :user-id="user.id" />
         <TrainingStudio v-else-if="active === 'ai'" :api="api" />
-        <AdminView v-else-if="active === 'admin'" :api="api" />
+        <AdminView v-else-if="active === 'admin'" :api="api" :current-user-id="user.id" />
         <ReportsView v-else-if="active === 'reports'" :api="api" />
         <DefinitionsView v-else-if="active === 'definitions'" :api="api" />
         <ReferencesView v-else-if="active === 'references'" :api="api" />

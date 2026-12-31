@@ -17,7 +17,7 @@ export const labels: Record<string, string> = {
 export const states: Record<string, string> = {
   draft: 'مسودة', submitted: 'بانتظار الاعتماد', approved: 'معتمد', rejected: 'مرفوض', staged: 'قيد المراجعة', flagged: 'يتطلب مراجعة',
   reviewed: 'تمت المراجعة', superseded: 'له إصدار أحدث', queued: 'في الانتظار', running: 'قيد التنفيذ', completed: 'مكتمل', failed: 'تعذر التنفيذ',
-  candidate: 'مرشح للتقييم', active: 'مفعّل', archived: 'مؤرشف', not_ready: 'غير جاهز', ML_NOT_READY: 'النموذج غير جاهز',
+  candidate: 'مرشح للتقييم', active: 'مفعّل', inactive: 'معطّل', archived: 'مؤرشف', not_ready: 'غير جاهز', ML_NOT_READY: 'النموذج غير جاهز',
   research_only: 'بحثي فقط', research: 'بحثي', operational: 'تشغيلي', PROVISIONAL: 'أولي غير معتمد', actual: 'فعلي', target: 'مستهدف',
   semi_actual: 'شبه فعلي', cumulative: 'تراكمي', monthly: 'شهري', month: 'شهري', daily: 'يومي', shift: 'وردية',
   statistical_baseline: 'خط أساس إحصائي', engineering_baseline: 'خط أساس هندسي', ml_model: 'نموذج تعلم آلي', scenario_estimate: 'سيناريو افتراضي',

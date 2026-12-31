@@ -255,6 +255,181 @@ paths:
       responses:
         '200': {description: Status updated}
         '403': {description: Cannot toggle self or missing users.manage}
+  /users/{id}/roles:
+    post:
+      tags: [Identity]
+      summary: Assign a role within a facility or unit scope
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role_id, reason]
+              properties:
+                role_id: {type: string, format: uuid}
+                facility_id: {type: [string, 'null'], format: uuid}
+                unit_id: {type: [string, 'null'], format: uuid}
+                reason: {type: string, minLength: 10, maxLength: 2000}
+      responses:
+        '200': {description: Role assigned}
+        '403': {description: Own account or missing users.manage}
+        '422': {description: Invalid scope or inactive role}
+  /users/{id}/transfer:
+    post:
+      tags: [Identity]
+      summary: Set the department and replace all role assignments atomically
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role_ids, reason]
+              properties:
+                department_id: {type: [string, 'null'], format: uuid}
+                role_ids: {type: array, maxItems: 20, uniqueItems: true, items: {type: string, format: uuid}}
+                facility_id: {type: [string, 'null'], format: uuid}
+                unit_id: {type: [string, 'null'], format: uuid}
+                reason: {type: string, minLength: 10, maxLength: 2000}
+      responses:
+        '200': {description: Employee transferred}
+        '403': {description: Own account or missing users.manage}
+        '422': {description: Invalid scope, inactive role or inactive department}
+  /departments:
+    get:
+      tags: [Identity]
+      summary: List departments with user and role counts
+      responses:
+        '200': {description: Departments}
+        '403': {description: Missing users.manage}
+    post:
+      tags: [Identity]
+      summary: Create a department
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name_ar, reason]
+              properties:
+                name_ar: {type: string, maxLength: 255}
+                parent_id: {type: [string, 'null'], format: uuid}
+                reason: {type: string, minLength: 10, maxLength: 2000}
+      responses:
+        '201': {description: Department created}
+        '403': {description: Missing users.manage}
+        '422': {description: Invalid input}
+  /departments/{id}:
+    put:
+      tags: [Identity]
+      summary: Rename, move, disable or enable a department
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name_ar, parent_id, active, version, reason]
+              properties:
+                name_ar: {type: string, maxLength: 255}
+                parent_id: {type: [string, 'null'], format: uuid}
+                active: {type: boolean}
+                version: {type: integer, minimum: 1}
+                reason: {type: string, minLength: 10, maxLength: 2000}
+      responses:
+        '200': {description: Department updated}
+        '403': {description: Missing users.manage}
+        '409': {description: Stale version or conflicting state}
+        '422': {description: Invalid input}
+  /permissions:
+    get:
+      tags: [Identity]
+      summary: List grantable permissions grouped with Arabic labels
+      responses:
+        '200': {description: Permission groups}
+        '403': {description: Missing users.manage}
+  /roles:
+    get:
+      tags: [Identity]
+      summary: List roles with their permissions and affected users
+      responses:
+        '200': {description: Roles}
+        '403': {description: Missing users.manage}
+    post:
+      tags: [Identity]
+      summary: Create a role
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleInput'
+      responses:
+        '201': {description: Role created}
+        '403': {description: Missing users.manage}
+        '422': {description: Invalid input}
+  /roles/{id}:
+    put:
+      tags: [Identity]
+      summary: Edit a role and create a new version
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RoleInput'
+                - type: object
+                  required: [active, version]
+                  properties:
+                    active: {type: boolean}
+                    version: {type: integer, minimum: 1}
+      responses:
+        '200': {description: Role updated}
+        '403': {description: Changing permissions of a role held by the actor or missing users.manage}
+        '409': {description: Stale version or conflicting state}
+        '422': {description: Invalid input}
+  /roles/{id}/versions:
+    get:
+      tags: [Identity]
+      summary: List role versions with actor and reason
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Versions newest first}
+        '403': {description: Missing users.manage}
+        '404': {description: Unknown role}
+  /roles/{id}/restore:
+    post:
+      tags: [Identity]
+      summary: Restore an earlier definition as a new version
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [restore_version, version, reason]
+              properties:
+                restore_version: {type: integer, minimum: 1}
+                version: {type: integer, minimum: 1}
+                reason: {type: string, minLength: 10, maxLength: 2000}
+      responses:
+        '200': {description: Version restored}
+        '403': {description: Role held by the actor or missing users.manage}
+        '409': {description: Stale version or conflicting state}
   /users/{user_id}/roles/{assignment_id}:
     delete:
       tags: [Identity]
@@ -869,6 +1044,15 @@ components:
             message: {type: string}
             details: {type: object, additionalProperties: true}
             request_id: {type: string}
+    RoleInput:
+      type: object
+      required: [name_ar, permissions, reason]
+      properties:
+        name_ar: {type: string, maxLength: 255}
+        description: {type: [string, 'null'], maxLength: 1000}
+        department_id: {type: [string, 'null'], format: uuid}
+        permissions: {type: array, uniqueItems: true, items: {type: string}}
+        reason: {type: string, minLength: 10, maxLength: 2000}
     UserProfile:
       type: object
       required: [id, display_name, permissions]

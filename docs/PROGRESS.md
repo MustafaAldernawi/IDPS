@@ -178,3 +178,12 @@ Production, crude and plans expose scope-filtered revision and decision history.
 - Universal operational history: expanded revision and decision history endpoint to cover all 8 operational measurement resources (production, crude feed, energy, losses, chemicals, quality samples, blend batches, and target plans).
 - Frontend improvements: enhanced `AdminView.vue` with user search, status badges and modal toggle, readable assignment names (user, role, facility, unit), and role revocation with reason prompt. Updated `ResourceView.vue` to display `RecordHistory` for all measurement resources and allow editing catalog entries.
 - Verification: GovernanceTest 6 tests / 53 assertions passed on MySQL; frontend 10 test files / 17 tests, lint, typecheck and Vite build passed; OpenAPI spec updated; blueprint verification passed.
+
+## Batch 21 — editable departments, roles and permissions
+
+- Departments, roles and employee transfers are managed from the admin screen (RF-003). Role edits are versioned, show added/removed permissions and affected users before saving, and can be restored.
+- Fixed a self-escalation gap: a user administrator could assign roles to their own account. Own assignments, own department and permissions of a held role are now blocked by the backend.
+- MySQL: migration `2026_12_31_210000_create_departments_and_role_versions` adds `departments`, `role_versions`, `users.department_id` and role metadata. Rerun `scripts/harden_local_mysql.php` after migrating so the runtime account can use the new tables.
+- The seeder and `idps:bootstrap-local` no longer undo role edits or removed assignments.
+- Verification: backend 62 of 63 tests passed on a temporary MySQL 26.10 server; the remaining test requires MySQL 8.4 and was not satisfied locally. Upgrade, rollback and re-upgrade kept 10 roles and 62 grants. Frontend lint, 22 tests, typecheck and build passed. Edit, restore, transfer and mobile layout were checked in a browser against synthetic accounts.
+- Not done: splitting energy, losses and chemicals out of `production.write`/`production.approve`.

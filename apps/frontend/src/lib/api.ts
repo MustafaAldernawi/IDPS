@@ -1,4 +1,4 @@
-export interface User { id: string; name: string; roles: string[]; permissions: string[] }
+export interface User { id: string; name: string; roles: string[]; role_names?: string[]; department_name?: string | null; permissions: string[] }
 export type Row = Record<string, unknown>
 export interface Envelope<T> { data: T; meta?: { total?: number; current_page?: number; last_page?: number; per_page?: number } }
 
