@@ -85,7 +85,11 @@ class ImportController extends Controller
                         Governance::audit($request, 'superseded', 'monthly_observations', $duplicate->id, ['status' => 'approved'], ['status' => 'superseded', 'replacement_id' => $observation->id], $data['reason']);
                     }
                 }
-            } $query->update(['status' => 'approved', 'approved_at' => now(), 'approved_by' => $request->user()->id, 'available_at' => DB::raw('COALESCE(available_at, approved_at)')]);
+            }
+            $now = now();
+            // Separate statements: MySQL may run this as a multi-table update, where assignment order is not guaranteed.
+            (clone $query)->whereNull('available_at')->update(['available_at' => $now]);
+            $query->update(['status' => 'approved', 'approved_at' => $now, 'approved_by' => $request->user()->id]);
             DB::table('import_batches')->where('id', $id)->update(['status' => 'reviewed', 'lock_version' => $batch->lock_version + 1]);
             DB::table('approval_actions')->insert(['id' => (string) Str::uuid(), 'resource_type' => 'import_batches', 'resource_id' => $id, 'actor_id' => $request->user()->id, 'action' => 'approved', 'reason' => $data['reason'], 'created_at' => now()]);
             Governance::audit($request, 'approved', 'import_batches', $id, ['status' => $batch->status], ['approved_count' => $observations->count()], $data['reason']);
