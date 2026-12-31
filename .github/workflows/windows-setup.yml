@@ -12,7 +12,10 @@ jobs:
       - name: Set up like a new computer
         shell: powershell
         run: |
-          # Hide the runner's own PHP and Python so the script has to install them.
+          # Remove the runner's Node.js and MySQL and hide its PHP and Python, so the script has to install all four.
+          $installed=Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object {$_.DisplayName -like 'MySQL Server*' -or $_.DisplayName -eq 'Node.js'}
+          foreach($item in $installed){Write-Host "Removing $($item.DisplayName)";Start-Process msiexec.exe -ArgumentList '/x',$item.PSChildName,'/qn','/norestart' -Wait}
+          if((Test-Path "$env:ProgramFiles\nodejs\node.exe") -or (Test-Path "$env:ProgramFiles\MySQL\MySQL Server 8.4\bin\mysqld.exe")){throw 'The runner still has Node.js or MySQL'}
           $env:Path="$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0;$env:LOCALAPPDATA\Microsoft\WindowsApps"
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-new-device.ps1 -Yes
           exit $LASTEXITCODE
