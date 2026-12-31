@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\CrudeMovement;
 use App\Services\Governance;
 use App\Services\MonthlyProduction;
 use Carbon\CarbonImmutable;
@@ -24,6 +25,9 @@ class OperationsController extends Controller
         'blend-batches' => ['blend_batches', 'quality.write', 'quality.approve'],
         'plans' => ['production_target_plans', 'planning.write', 'planning.approve'],
         'events' => ['operational_events', 'events.write', 'events.approve'],
+        'crude-receipts' => ['crude_receipts', 'movement.write', 'movement.approve'],
+        'tank-transfers' => ['tank_transfers', 'movement.write', 'movement.approve'],
+        'tank-measurements' => ['tank_measurements', 'movement.write', 'movement.approve'],
     ];
 
     /** One approved record per scope and date; a second value must be a revision, not an addition. */
@@ -38,9 +42,9 @@ class OperationsController extends Controller
 
     public function index(Request $request, string $resource): JsonResponse
     {
-        [$table, $write] = $this->resource($resource);
+        [$table] = $this->resource($resource);
         abort_unless($request->user(), 401);
-        $permission = $this->hasAnyPermission($request, 'engineering.read') ? 'engineering.read' : $write;
+        $permission = $this->readPermission($request, $resource);
         abort_unless($this->hasAnyPermission($request, $permission), 403);
         $query = self::scoped(DB::table($table), $request, $permission);
         foreach (['facility_id', 'unit_id', 'status', 'period_month'] as $filter) {
@@ -65,8 +69,8 @@ class OperationsController extends Controller
 
     public function history(Request $request, string $resource, string $id): JsonResponse
     {
-        [$table, $write] = $this->resource($resource);
-        $permission = $this->hasAnyPermission($request, 'engineering.read') ? 'engineering.read' : $write;
+        [$table] = $this->resource($resource);
+        $permission = $this->readPermission($request, $resource);
         abort_unless($this->hasAnyPermission($request, $permission), 403);
         $scope = self::scoped(DB::table($table), $request, $permission);
         $root = (clone $scope)->where('id', $id)->first();
@@ -113,13 +117,17 @@ class OperationsController extends Controller
     {
         [$table, $permission] = $this->resource($resource);
         abort_unless($request->user(), 401);
-        $data = $request->validate($this->rules($resource));
+        $movement = isset(CrudeMovement::TABLES[$resource]);
+        $data = $request->validate($movement ? CrudeMovement::rules($resource) : $this->rules($resource));
         $this->validateScope($request, $data, $permission);
         if ($resource === 'events') {
             return $this->storeEvent($request, $data);
         }
 
-        return DB::transaction(function () use ($request, $resource, $table, $data): JsonResponse {
+        return DB::transaction(function () use ($request, $resource, $table, $data, $movement): JsonResponse {
+            if ($movement) {
+                $data = CrudeMovement::prepare($data);
+            }
             $children = $data['targets'] ?? $data['components'] ?? [];
             unset($data['targets'], $data['components']);
             $id = (string) Str::uuid();
@@ -130,7 +138,8 @@ class OperationsController extends Controller
                 abort_unless($old && in_array($old->status, ['approved', 'draft', 'rejected'], true), 409, 'Record cannot be revised in its current state.');
                 abort_if($old->status !== 'approved' && $old->created_by !== $request->user()->id, 403, 'Only the author may revise this record.');
                 abort_unless($old->facility_id === $data['facility_id'] && $old->unit_id === ($data['unit_id'] ?? null), 422, 'Revision scope must match original.');
-                foreach (['period_month', 'batch_code', 'business_date', 'shift_code', 'unit_code', 'product_id', 'crude_id', 'carrier_code', 'category_code', 'chemical_code', 'parameter_code'] as $dimension) {
+                // Every movement detail may be corrected: balances count only the approved revision.
+                foreach ($movement ? [] : ['period_month', 'batch_code', 'business_date', 'shift_code', 'unit_code', 'product_id', 'crude_id', 'carrier_code', 'category_code', 'chemical_code', 'parameter_code'] as $dimension) {
                     if (property_exists($old, $dimension) && ! ($dimension === 'batch_code' && $old->batch_code === null)) {
                         abort_unless(($old->{$dimension} ?? null) === ($data[$dimension] ?? null), 422, 'Correction cannot change the measurement scope: '.$dimension);
                     }
@@ -215,7 +224,9 @@ class OperationsController extends Controller
                     abort_if(DB::table($table)->where('active_scope', $scope)->when($original, fn ($q) => $q->where('id', '!=', $original->id))->exists(), 409, 'An approved target plan already exists for this scope; use a revision.');
                     $changes['active_scope'] = $scope;
                 }
-                if (! $original) {
+                if (isset(CrudeMovement::TABLES[$resource])) {
+                    CrudeMovement::ensureNotRepeated($table, $row, $original);
+                } elseif (! $original) {
                     $this->ensureSingleApproved($resource, $table, $row);
                 }
                 if ($original) {
@@ -237,7 +248,7 @@ class OperationsController extends Controller
             $this->outbox($resource.':'.$id.':'.$row->revision_no.':'.$action, 'measurement.'.$action, ['resource' => $resource, 'record_id' => $id]);
 
             return response()->json(['data' => $this->decorate($resource, $after)]);
-        });
+        }, 3);
     }
 
     private function ensureSingleApproved(string $resource, string $table, object $row): void
@@ -251,7 +262,8 @@ class OperationsController extends Controller
         foreach (['facility_id', 'unit_id', 'period_month', 'business_date', 'shift_code', 'unit_code', ...$dimensions] as $column) {
             $query->where($column, $row->{$column});
         }
-        abort_if($query->exists(), 409, 'يوجد سجل معتمد لنفس الفترة والنطاق. صحّحه بمراجعة تصحيحية بدل اعتماد سجل ثانٍ.');
+        // A locking read sees approvals committed while this transaction waited; a plain read would not.
+        abort_if($query->lockForUpdate()->first(['id']) !== null, 409, 'يوجد سجل معتمد لنفس الفترة والنطاق. صحّحه بمراجعة تصحيحية بدل اعتماد سجل ثانٍ.');
     }
 
     /** Limit all domain reads by the same facility/unit scope used for writes. */
@@ -342,6 +354,19 @@ class OperationsController extends Controller
         }
     }
 
+    private function readPermission(Request $request, string $resource): string
+    {
+        [, $write, $approve] = $this->resource($resource);
+        $candidates = isset(CrudeMovement::TABLES[$resource]) ? ['movement.read', $write, $approve] : ['engineering.read'];
+        foreach ($candidates as $permission) {
+            if ($this->hasAnyPermission($request, $permission)) {
+                return $permission;
+            }
+        }
+
+        return $write;
+    }
+
     private function hasAnyPermission(Request $request, string $permission): bool
     {
         return DB::table('user_roles as ur')->join('role_permissions as rp', 'rp.role_id', '=', 'ur.role_id')->join('permissions as p', 'p.id', '=', 'rp.permission_id')->where('ur.user_id', $request->user()->id)->where('p.code', $permission)->exists();
@@ -427,6 +452,9 @@ class OperationsController extends Controller
                 $record[$kind.'_code'] = $item?->code;
                 $record[$kind.'_name'] = $item?->name_ar;
             }
+        }
+        if (isset(CrudeMovement::TABLES[$resource])) {
+            return CrudeMovement::names($record);
         }
         if ($resource === 'plans') {
             $record['targets'] = DB::table('production_targets')->where('plan_id', $record['id'])->get()->all();

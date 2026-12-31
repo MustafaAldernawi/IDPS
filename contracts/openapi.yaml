@@ -621,6 +621,171 @@ paths:
       responses:
         '201': {description: Draft batch}
         '422': {$ref: '#/components/responses/Invalid'}
+  /tank-balances:
+    get:
+      tags: [CrudeMovement]
+      summary: Balances derived from approved records, with crude sent to units beside processed crude
+      parameters:
+        - {in: query, name: period_month, schema: {type: string}}
+      responses:
+        '200': {description: Tank balances; balance is null until a measurement is approved}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /crude-receipts:
+    get:
+      tags: [CrudeMovement]
+      summary: List crude receipts within movement.read scope
+      parameters:
+        - {in: query, name: period_month, schema: {type: string}}
+        - {in: query, name: status, schema: {type: string}}
+      responses:
+        '200': {description: Paginated records}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [CrudeMovement]
+      summary: Create a draft; needs movement.write. Corrections send replaces_id and notes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facility_id, tank_id, occurred_at, quantity, source_reference, crude_id, source_name, transport_mode, carrier_name]
+              properties:
+                facility_id: {type: string, format: uuid}
+                tank_id: {type: string, format: uuid}
+                occurred_at: {type: string, format: date-time}
+                quantity: {type: string, description: Decimal in the unit of the tank}
+                source_reference: {type: string, maxLength: 500}
+                notes: {type: [string, 'null']}
+                replaces_id: {type: [string, 'null'], format: uuid}
+                crude_id: {type: string, format: uuid}
+                source_name: {type: string}
+                transport_mode: {type: string, enum: [sea, pipeline]}
+                carrier_name: {type: string}
+                carrier_quantity: {type: [string, 'null'], description: For comparison only}
+      responses:
+        '201': {description: Draft record}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /crude-receipts/{record_id}/{action}:
+    post:
+      tags: [CrudeMovement]
+      summary: Submit, or independently approve or reject with movement.approve
+      parameters:
+        - {$ref: '#/components/parameters/RecordId'}
+        - {in: path, name: action, required: true, schema: {type: string, enum: [submit, approve, reject]}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: {type: string, maxLength: 2000}
+      responses:
+        '200': {description: Updated record}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /tank-transfers:
+    get:
+      tags: [CrudeMovement]
+      summary: List tank transfers within movement.read scope
+      parameters:
+        - {in: query, name: period_month, schema: {type: string}}
+        - {in: query, name: status, schema: {type: string}}
+      responses:
+        '200': {description: Paginated records}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [CrudeMovement]
+      summary: Create a draft; needs movement.write. Corrections send replaces_id and notes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facility_id, tank_id, occurred_at, quantity, source_reference, destination_kind]
+              properties:
+                facility_id: {type: string, format: uuid}
+                tank_id: {type: string, format: uuid}
+                occurred_at: {type: string, format: date-time}
+                quantity: {type: string, description: Decimal in the unit of the tank}
+                source_reference: {type: string, maxLength: 500}
+                notes: {type: [string, 'null']}
+                replaces_id: {type: [string, 'null'], format: uuid}
+                destination_kind: {type: string, enum: [unit, utility, tank]}
+                destination_unit_id: {type: [string, 'null'], format: uuid}
+                utility_name: {type: [string, 'null']}
+                to_tank_id: {type: [string, 'null'], format: uuid}
+      responses:
+        '201': {description: Draft record}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /tank-transfers/{record_id}/{action}:
+    post:
+      tags: [CrudeMovement]
+      summary: Submit, or independently approve or reject with movement.approve
+      parameters:
+        - {$ref: '#/components/parameters/RecordId'}
+        - {in: path, name: action, required: true, schema: {type: string, enum: [submit, approve, reject]}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: {type: string, maxLength: 2000}
+      responses:
+        '200': {description: Updated record}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /tank-measurements:
+    get:
+      tags: [CrudeMovement]
+      summary: List tank measurements within movement.read scope
+      parameters:
+        - {in: query, name: period_month, schema: {type: string}}
+        - {in: query, name: status, schema: {type: string}}
+      responses:
+        '200': {description: Paginated records}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [CrudeMovement]
+      summary: Create a draft; needs movement.write. Corrections send replaces_id and notes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facility_id, tank_id, occurred_at, quantity, source_reference]
+              properties:
+                facility_id: {type: string, format: uuid}
+                tank_id: {type: string, format: uuid}
+                occurred_at: {type: string, format: date-time}
+                quantity: {type: string, description: Decimal in the unit of the tank}
+                source_reference: {type: string, maxLength: 500}
+                notes: {type: [string, 'null']}
+                replaces_id: {type: [string, 'null'], format: uuid}
+      responses:
+        '201': {description: Draft record}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /tank-measurements/{record_id}/{action}:
+    post:
+      tags: [CrudeMovement]
+      summary: Submit, or independently approve or reject with movement.approve
+      parameters:
+        - {$ref: '#/components/parameters/RecordId'}
+        - {in: path, name: action, required: true, schema: {type: string, enum: [submit, approve, reject]}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: {type: string, maxLength: 2000}
+      responses:
+        '200': {description: Updated record}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
   /production-records/{record_id}/approve:
     post:
       tags: [Production]

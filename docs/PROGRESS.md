@@ -199,3 +199,16 @@ Production, crude and plans expose scope-filtered revision and decision history.
 - MySQL: migration `2026_12_31_220000_link_production_records_to_monthly_observations`, with backfill. Rollback removes published copies only, and fails if a forecast evaluation already cites one.
 - Verification: 75 of 76 backend tests passed locally; the remaining one requires MySQL 8.4. Upgrade, rollback and re-upgrade were checked on synthetic existing data. Frontend lint, 22 tests, typecheck and build passed.
 - Not done: a month with only some daily records is still compared with the full monthly target, without a partial-coverage warning.
+
+## Batch 23 — crude receipts and tanks
+
+- Scope: quantities only. The owner approved this exception to the MVP scope; `docs/01_PRODUCT_REQUIREMENTS.md` records it. No prices, sales, instruments or control.
+- Tanks are a catalog item (`catalogs.manage`). One crude and one mass or volume unit per tank; facility, crude and unit are fixed once the tank has records.
+- Receipts, transfers (to a unit, a utility or another tank) and measurements use the existing draft, independent approval, revision and audit flow. A revision may correct any detail, including the tank and the time.
+- Balance = last approved measurement + approved inflow after it − approved outflow after it. It is derived on every read and never stored. Without a measurement it is unknown, not zero. Negative or over-capacity balances are reported, not corrected. A movement at the exact time of a measurement counts as part of that measurement.
+- Crude sent to units is shown beside approved form records of processed crude for the month. The two are never added. Imported feed totals are not included in this comparison.
+- Permissions: `movement.read`, `movement.write`, `movement.approve`. No existing role receives them automatically; assign them in the roles screen.
+- MySQL: migration `2026_12_31_230000_create_crude_movement_tables` adds `tanks`, `crude_receipts`, `tank_transfers` and `tank_measurements`. Rollback drops them with their records.
+- Fixed from Batch 22: simultaneous approvals could bypass the refusal of a second approved record. The check now uses a locking read, and approval retries deadlocks.
+- Assumptions awaiting operations: tonnes, one crude per tank, and tank measurement as the balance reference. No tonne–barrel conversion.
+- Verification: 82 of 83 backend tests passed locally; the remaining one requires MySQL 8.4. Frontend lint, 25 tests, typecheck and build passed. Migration upgrade, rollback and re-upgrade passed on a synthetic database. Five simultaneous approvals of one movement, and of one production record, each accepted exactly one. Balances, transfer entry and submission were checked in a browser with synthetic data.

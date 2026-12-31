@@ -15,12 +15,14 @@ import DailyReadiness from './components/DailyReadiness.vue'
 import MonitoringView from './components/MonitoringView.vue'
 import AlertsView from './components/AlertsView.vue'
 import ChemicalVarianceView from './components/ChemicalVarianceView.vue'
+import TankBalances from './components/TankBalances.vue'
 import './style.css'
 
 const token = ref<string | null>(null), user = ref<User | null>(null), email = ref(''), password = ref(''), error = ref(''), busy = ref(false), active = ref('overview'), menuOpen = ref(false)
 const api = createApi(() => token.value, () => { token.value = null; user.value = null; error.value = 'انتهت الجلسة. سجل الدخول مجددًا.' })
 const navigation = [
   { key: 'overview', title: 'نظرة عامة', subtitle: 'مؤشرات موثقة وقراءة موحدة للأداء', group: 'الرئيسية', icon: '▦' },
+  { key: 'tank-balances', title: 'أرصدة الخزانات', subtitle: 'محسوبة من آخر قياس والحركات المعتمدة بعده', group: 'حركة الخام', icon: '◫' },
   ...resources,
   { key: 'engineering', title: 'المؤشرات والتحليل', subtitle: 'الفعلي والمستهدف والطاقة والفواقد ضمن نطاق معتمد', group: 'هندسة العمليات', icon: '⌁' },
   { key: 'imports', title: 'تكامل البيانات', subtitle: 'مصادر محفوظة وفحوص جودة واعتماد قابل للتتبع', group: 'البيانات والحوكمة', icon: '↥' },
@@ -35,7 +37,7 @@ const navigation = [
   { key: 'alerts', title: 'التنبيهات', subtitle: 'متابعة الأحداث المسجلة وإقرار مراجعتها', group: 'العمليات والتخطيط', icon: '◈' },
   { key: 'chemical-variance', title: 'استهلاك المواد الكيميائية', subtitle: 'مقارنة الاستهلاك الفعلي بالمستهدف المعتمد', group: 'هندسة العمليات', icon: '∑' },
 ]
-const groups = ['الرئيسية', 'العمليات والتخطيط', 'هندسة العمليات', 'البيانات والحوكمة', 'الذكاء الاصطناعي']
+const groups = ['الرئيسية', 'حركة الخام', 'العمليات والتخطيط', 'هندسة العمليات', 'البيانات والحوكمة', 'الذكاء الاصطناعي']
 provide('permissions', computed(() => user.value?.permissions ?? []))
 const permissionMap: Record<string, string[]> = { overview: ['engineering.read'], engineering: ['engineering.read'], production: ['production.write', 'production.read', 'engineering.read'], feed: ['production.write', 'production.read', 'engineering.read'], energy: ['production.write', 'engineering.read'], losses: ['production.write', 'engineering.read'], chemicals: ['production.write', 'engineering.read'], planning: ['planning.write', 'planning.read', 'engineering.read'], events: ['events.write', 'events.read', 'events.approve', 'engineering.read'], quality: ['quality.write', 'quality.read', 'engineering.read'], blending: ['quality.write', 'quality.read', 'engineering.read'], monthly: ['production.read'], audit: ['audit.read'], imports: ['imports.read', 'imports.write', 'imports.approve'], ai: ['ai.read', 'dataset.read', 'ai.train'], reports: ['reports.export'], admin: ['users.manage', 'catalogs.manage'] }
 permissionMap.definitions = ['engineering.read', 'production.approve', 'planning.approve']
@@ -44,6 +46,9 @@ permissionMap.annotations = ['engineering.read', 'production.approve']
 permissionMap.references = ['catalogs.read', 'quality.read', 'production.read', 'engineering.read']
 permissionMap['daily-readiness'] = ['engineering.read']
 permissionMap['model-monitoring'] = ['ai.read']
+for (const key of ['receipts', 'transfers', 'tank-measurements']) permissionMap[key] = ['movement.read', 'movement.write', 'movement.approve']
+permissionMap['tank-balances'] = ['movement.read']
+permissionMap.tanks = ['movement.read', 'catalogs.manage']
 permissionMap.alerts = ['events.read','events.write','engineering.read']
 permissionMap['chemical-variance'] = ['engineering.read', 'planning.read', 'planning.write']
 const visibleNavigation = computed(() => navigation.filter(item => user.value?.permissions.includes('*') || permissionMap[item.key]?.some(permission => user.value?.permissions.includes(permission))))
@@ -95,6 +100,7 @@ function navigate(key: string) { active.value = key; menuOpen.value = false; voi
         <MonitoringView v-else-if="active === 'model-monitoring'" :api="api" />
         <AlertsView v-else-if="active === 'alerts'" :api="api" />
         <ChemicalVarianceView v-else-if="active === 'chemical-variance'" :api="api" />
+        <TankBalances v-else-if="active === 'tank-balances'" :api="api" />
         <ResourceView v-else-if="resource" :resource="resource" :api="api" />
       </main><footer class="workspace-footer"><span>IDPS — Integrated Data and Production System</span><span>مصفاة الزاوية · Africa/Tripoli</span></footer>
     </div>

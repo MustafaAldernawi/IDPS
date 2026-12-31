@@ -17,6 +17,7 @@ use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SourceMappingController;
 use App\Http\Controllers\UserController;
 use App\Http\Middleware\ApiIdentity;
+use App\Services\CrudeMovement;
 use App\Services\EngineeringService;
 use Illuminate\Support\Facades\Route;
 
@@ -102,9 +103,10 @@ Route::prefix('v1')->group(function () {
         Route::post('engineering/annotations/{id}/approve', [EngineeringService::class, 'approveAnnotation']);
         Route::get('reports/monthly', [EngineeringService::class, 'export']);
         Route::get('comparisons/actual-target', [EngineeringService::class, 'comparison']);
-        Route::get('{resource}/{id}/history', [OperationsController::class, 'history'])->where('resource', 'production-records|crude-feed-records|energy-records|loss-records|chemical-records|quality-samples|blend-batches|plans')->whereUuid('id');
-        Route::get('{resource}', [OperationsController::class, 'index'])->where('resource', 'production-records|crude-feed-records|energy-records|loss-records|chemical-records|quality-samples|blend-batches|plans|events');
-        Route::post('{resource}', [OperationsController::class, 'store'])->where('resource', 'production-records|crude-feed-records|energy-records|loss-records|chemical-records|quality-samples|blend-batches|plans|events');
-        Route::post('{resource}/{id}/{action}', [OperationsController::class, 'transition'])->where('resource', 'production-records|crude-feed-records|energy-records|loss-records|chemical-records|quality-samples|blend-batches|plans|events');
+        Route::get('tank-balances', [CrudeMovement::class, 'balances']);
+        Route::get('{resource}/{id}/history', [OperationsController::class, 'history'])->where('resource', 'crude-receipts|tank-transfers|tank-measurements|production-records|crude-feed-records|energy-records|loss-records|chemical-records|quality-samples|blend-batches|plans')->whereUuid('id');
+        Route::get('{resource}', [OperationsController::class, 'index'])->where('resource', 'crude-receipts|tank-transfers|tank-measurements|production-records|crude-feed-records|energy-records|loss-records|chemical-records|quality-samples|blend-batches|plans|events');
+        Route::post('{resource}', [OperationsController::class, 'store'])->where('resource', 'crude-receipts|tank-transfers|tank-measurements|production-records|crude-feed-records|energy-records|loss-records|chemical-records|quality-samples|blend-batches|plans|events');
+        Route::post('{resource}/{id}/{action}', [OperationsController::class, 'transition'])->where('resource', 'crude-receipts|tank-transfers|tank-measurements|production-records|crude-feed-records|energy-records|loss-records|chemical-records|quality-samples|blend-batches|plans|events');
     });
 });

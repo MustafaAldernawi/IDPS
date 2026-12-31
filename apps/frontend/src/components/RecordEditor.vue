@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ApiError, rowsOf, type Api, type Row } from '../lib/api'
 import type { Field } from '../lib/resources'
-const props = defineProps<{ fields: Field[]; api: Api; busy: boolean; errors: Record<string, string[]>; initial?: Row }>()
+const props = defineProps<{ fields: Field[]; api: Api; busy: boolean; errors: Record<string, string[]>; initial?: Row; direct?: boolean }>()
 const emit = defineEmits<{ save: [value: Row]; cancel: [] }>()
 const values = reactive<Record<string, string>>({})
 const catalogs = ref<Record<string, Row[]>>({})
 const catalogError = ref('')
+const visibleFields = computed(() => props.fields.filter(f => !f.when || values[f.when[0]] === f.when[1]))
 const components = reactive([{ product_id: '', quantity: '', unit_code: 't' }])
 const originalTimes: Record<string, { input: string; iso: string }> = {}
 if (props.initial) {
@@ -39,9 +40,9 @@ function submit() {
   const payload: Row = {}
   if (props.initial?.id) payload.replaces_id = props.initial.id
   for (const f of props.fields) {
-    const value = values[f.key]
+    const value = visibleFields.value.includes(f) ? values[f.key] : null
     payload[f.key] = f.type === 'json' ? components.map(c => ({ ...c }))
-      : value === '' || value === undefined ? null
+      : value === '' || value === undefined || value === null ? null
         : f.type === 'datetime-local' ? (originalTimes[f.key]?.input === value ? originalTimes[f.key]?.iso : new Date(value).toISOString()) : value
   }
   emit('save', payload)
@@ -52,7 +53,7 @@ function optionValue(row: Row, field: Field) { return String(field.key.endsWith(
   <form class="record-form" @submit.prevent="submit">
     <p v-if="catalogError" class="notice warning">{{ catalogError }}. أعد المحاولة قبل الحفظ.</p>
     <div class="form-grid">
-      <label v-for="field in fields" :key="field.key" :class="{ wide: field.type === 'textarea' || field.type === 'json' }">
+      <label v-for="field in visibleFields" :key="field.key" :class="{ wide: field.type === 'textarea' || field.type === 'json' }">
         <span>{{ field.label }} <span v-if="field.required" class="required" aria-label="مطلوب">*</span></span>
         <template v-if="field.type === 'json'">
           <div v-for="(component, index) in components" :key="index" class="component-row">
@@ -73,6 +74,6 @@ function optionValue(row: Row, field: Field) { return String(field.key.endsWith(
         <small v-if="field.help">{{ field.help }}</small><small v-if="errors[field.key]" class="field-error">{{ errors[field.key]?.join('، ') }}</small>
       </label>
     </div>
-    <div class="form-footer"><p>يُحفظ السجل كمسودة للمراجعة قبل الاعتماد.</p><button type="button" class="button secondary" @click="emit('cancel')">إلغاء</button><button class="button primary" :disabled="busy">{{ busy ? 'جارٍ الحفظ…' : 'حفظ السجل' }}</button></div>
+    <div class="form-footer"><p>{{ direct ? 'يُحفظ التعديل مباشرة ويُسجّل في سجل التدقيق.' : 'يُحفظ السجل كمسودة للمراجعة قبل الاعتماد.' }}</p><button type="button" class="button secondary" @click="emit('cancel')">إلغاء</button><button class="button primary" :disabled="busy">{{ busy ? 'جارٍ الحفظ…' : 'حفظ السجل' }}</button></div>
   </form>
 </template>

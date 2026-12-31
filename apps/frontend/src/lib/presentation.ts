@@ -1,6 +1,8 @@
 export const labels: Record<string, string> = {
   email: 'البريد الإلكتروني', active: 'مفعّل', user_id: 'المستخدم', role_id: 'الدور', stage: 'مرحلة المنتج', dimension: 'البعد الفيزيائي', display_symbol: 'رمز العرض', comparisons: 'الفعلي والمستهدف', kpis: 'مؤشرات الأداء', data_status: 'حالة البيانات', generated_at: 'تاريخ التقرير', period_month: 'شهر التقرير', source_status: 'اعتماد المصدر', result_json: 'نتائج التقييم', evaluation_json: 'نتائج التقييم المستقل',
   title: 'عنوان الخطة', crude_id: 'الخام', crude_code: 'الخام', carrier_code: 'حامل الطاقة', category_code: 'تصنيف الفاقد', chemical_code: 'المادة الكيميائية', parameter_code: 'خاصية الاختبار', batch_code: 'دفعة الخلط', event_type: 'نوع الحدث', known_at: 'وقت المعرفة', components: 'مكونات الخلط', targets: 'المستهدفات', spec_version: 'إصدار المواصفة', spec_min: 'الحد الأدنى', spec_max: 'الحد الأعلى',
+  tank_id: 'الخزان', to_tank_id: 'الخزان المستقبل', tank_name: 'الخزان', source_name: 'جهة المصدر', transport_mode: 'طريقة الوصول', carrier_name: 'الناقلة أو الخط', carrier_quantity: 'كمية الناقلة أو الخط', destination_kind: 'نوع الوجهة', destination_name: 'الوجهة', destination_unit_id: 'وحدة التكرير', utility_name: 'المرفق الخدمي',
+  capacity: 'السعة', balance: 'الرصيد', fill_pct: 'الامتلاء %', balance_status: 'حالة الرصيد', last_measurement: 'آخر قياس', last_measured_at: 'وقت آخر قياس', incoming: 'الداخل بعد القياس', outgoing: 'الخارج بعد القياس', measurement_difference: 'فرق آخر قياس عن المحسوب', pending_count: 'سجلات غير معتمدة', sent_quantity: 'المصروف للوحدات', processed_quantity: 'الخام المعالج', difference: 'الفرق', comparison_status: 'حالة المقارنة',
   product_name: 'المنتج', crude_name: 'الخام', production_record_id: 'سجل الإنتاج',
   id: 'المعرف', name: 'الاسم', name_ar: 'الاسم', code: 'الرمز', status: 'الحالة', period: 'الفترة', business_date: 'تاريخ العمل',
   product_code: 'المنتج', metric_code: 'المقياس', item_code: 'الصنف', quantity: 'الكمية', unit_code: 'الوحدة', actual_or_target: 'نوع القياس',
@@ -10,12 +12,14 @@ export const labels: Record<string, string> = {
   reason: 'السبب', notes: 'ملاحظات', type: 'النوع', kind: 'التصنيف', started_at: 'بداية الحدث', expected_end_at: 'العودة المتوقعة', actual_end_at: 'العودة الفعلية',
   dataset_id: 'مجموعة البيانات', dataset_sha256: 'بصمة البيانات', product: 'المنتج', time_granularity: 'المستوى الزمني', prediction_horizon: 'أفق التوقع',
   as_of: 'وقت المعرفة', engine_type: 'محرك التوقع', prediction: 'التوقع', quality_warning: 'تنبيه الجودة', metrics: 'نتائج التقييم', mode: 'وضع البيانات',
-  actor_id: 'الفاعل', action: 'الإجراء', resource_type: 'نوع السجل', resource_id: 'السجل', occurred_at: 'وقت الإجراء',
+  actor_id: 'الفاعل', action: 'الإجراء', resource_type: 'نوع السجل', resource_id: 'السجل', occurred_at: 'الوقت',
   sha256: 'بصمة المصدر', original_name: 'اسم المصدر', row_count: 'عدد الصفوف', rows_count: 'عدد الصفوف', error_count: 'عدد الأخطاء',
   report_status: 'حالة التقرير', qa_flags: 'ملاحظات الجودة', flags: 'ملاحظات الجودة', approval_status: 'حالة الاعتماد',
   model_version: 'إصدار النموذج', horizon: 'الأفق', source_approval_status: 'اعتماد المصدر', can_deploy: 'مؤهل للتفعيل',
 }
 export const states: Record<string, string> = {
+  sea: 'بحر', pipeline: 'خط أنابيب', unit: 'وحدة تكرير', utility: 'مرافق', tank: 'خزان',
+  balance_ok: 'ضمن السعة', balance_unknown: 'الرصيد غير معروف', negative_balance: 'تعارض: الرصيد سالب', over_capacity: 'تعارض: أكبر من السعة', comparable: 'قابل للمقارنة', missing_processed: 'الخام المعالج غير مسجّل', missing_sent: 'لا يوجد صرف معتمد',
   draft: 'مسودة', submitted: 'بانتظار الاعتماد', approved: 'معتمد', rejected: 'مرفوض', staged: 'قيد المراجعة', flagged: 'يتطلب مراجعة',
   reviewed: 'تمت المراجعة', superseded: 'له إصدار أحدث', queued: 'في الانتظار', running: 'قيد التنفيذ', completed: 'مكتمل', failed: 'تعذر التنفيذ',
   candidate: 'مرشح للتقييم', active: 'مفعّل', inactive: 'معطّل', archived: 'مؤرشف', not_ready: 'غير جاهز', ML_NOT_READY: 'النموذج غير جاهز',
@@ -24,6 +28,15 @@ export const states: Record<string, string> = {
   statistical_baseline: 'خط أساس إحصائي', engineering_baseline: 'خط أساس هندسي', ml_model: 'نموذج تعلم آلي', scenario_estimate: 'سيناريو افتراضي',
   unavailable: 'غير متاح', insufficient_data: 'بيانات غير كافية', planned: 'مخطط', unplanned: 'غير مخطط', trip: 'توقف مفاجئ',
   pending_review: 'بانتظار التعريف الهندسي', definition_pending: 'تعريف المؤشر قيد الاعتماد', product_scope_required: 'يلزم نطاق منتج معتمد', source_conflict: 'تعارض بين السجلات — يحتاج مراجعة', missing_actual: 'الفعلي غير متاح', missing_target: 'المستهدف غير متاح', zero_target: 'المستهدف صفر — النسبة غير معرفة', valid: 'صالح ضمن النطاق', approved_only: 'معتمد فقط', missing_or_zero_denominator: 'المقام مفقود أو صفر', mass: 'كتلة', volume: 'حجم', energy: 'طاقة', time: 'زمن', ratio: 'نسبة', quality: 'جودة',
+}
+const localFormat = new Intl.DateTimeFormat('ar-LY', { timeZone: 'Africa/Tripoli', dateStyle: 'medium', timeStyle: 'short' })
+/** Server timestamps are UTC without a suffix; operators read them in refinery time. */
+export function localTime(value: unknown): string {
+  const date = new Date(String(value ?? '').replace(' ', 'T') + 'Z')
+  return Number.isNaN(date.getTime()) ? display(value) : localFormat.format(date)
+}
+export function displayField(key: string, value: unknown): string {
+  return ['occurred_at', 'last_measured_at'].includes(key) ? localTime(value) : display(value)
 }
 export function display(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—'
