@@ -1,12 +1,13 @@
 #!/bin/bash
-# Local trial runtime for macOS, bound to 127.0.0.1. Usage: scripts/local-runtime.sh start|status|stop|demo-reset|demo-start|demo-stop
+# Local trial runtime for macOS, bound to 127.0.0.1. Usage: scripts/local-runtime.sh start|status|stop|start-mysql|demo-reset|demo-start|demo-stop
 # The demo commands use a separate idps_demo database, ports and storage. demo-reset recreates that database only.
 # Data and secrets live in the git-ignored .local folder; stop never deletes anything.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 state="$root/.local/runtime"
-php="${IDPS_PHP:-/Applications/MAMP/bin/php/php8.4.1/bin/php}"
-mysqld="${IDPS_MYSQLD:-$(command -v mysqld || true)}"
+first() { local path; for path in "$@"; do if [ -x "$path" ]; then echo "$path"; return; fi; done; }
+php="${IDPS_PHP:-$(first /Applications/MAMP/bin/php/php8.4.1/bin/php /opt/homebrew/opt/php@8.4/bin/php /usr/local/opt/php@8.4/bin/php "$(command -v php || true)")}"
+mysqld="${IDPS_MYSQLD:-$(first "$(command -v mysqld || true)" /opt/homebrew/opt/mysql@8.4/bin/mysqld /usr/local/opt/mysql@8.4/bin/mysqld)}"
 umask 077
 mkdir -p "$state"
 
@@ -80,6 +81,9 @@ case "${1:-status}" in
     fi
     echo "Open http://127.0.0.1:5173"
     ;;
+  start-mysql)
+    start_mysql
+    ;;
   stop)
     stop_all 9 8 7 6 5 4 3 2 1 0
     ;;
@@ -115,5 +119,5 @@ case "${1:-status}" in
   status)
     for i in 0 1 2 3 4 5 6 7 8 9; do running "${names[$i]}" "${marks[$i]}" && echo "${names[$i]}: running" || echo "${names[$i]}: stopped"; done
     ;;
-  *) echo "Usage: $0 start|status|stop|demo-reset|demo-start|demo-stop" >&2; exit 2 ;;
+  *) echo "Usage: $0 start|status|stop|start-mysql|demo-reset|demo-start|demo-stop" >&2; exit 2 ;;
 esac
