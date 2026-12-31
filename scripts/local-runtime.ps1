@@ -1,5 +1,5 @@
 #Requires -Version 7.0
-param([ValidateSet('start','status','stop')][string]$Action='start')
+param([ValidateSet('start','status','stop','start-mysql')][string]$Action='start')
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $stateDir=Join-Path $root '.local/runtime'
@@ -7,6 +7,11 @@ New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
 $stateFile=Join-Path $stateDir 'processes.json'
 $record=@{}
 if(Test-Path -LiteralPath $stateFile){$loaded=Get-Content -LiteralPath $stateFile -Raw|ConvertFrom-Json -AsHashtable; if($loaded){$record=$loaded}}
+# Written by setup-new-device.ps1. Without it the programs on PATH and the Laragon MySQL are used.
+$toolsFile=Join-Path $root '.local/tools.json'
+$tools=if(Test-Path -LiteralPath $toolsFile){Get-Content -LiteralPath $toolsFile -Raw|ConvertFrom-Json}else{$null}
+$ownMysql=[bool]($tools -and $tools.mysqld)
+$mysqlHome=Join-Path $root '.local/mysql'
 function Save-State { $record | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $stateFile -Encoding utf8 }
 function Active-Owned($name){
  if(-not $record.ContainsKey($name)){return $false}
@@ -24,8 +29,19 @@ function Start-Managed($name,$exe,$arguments,$directory){
 }
 if($Action -eq 'stop'){
  foreach($name in @('scheduler','queue','frontend','backend','ai')){if(Active-Owned $name){Stop-Process -Id $record[$name].pid;Write-Output "$name stopped"}elseif($record.ContainsKey($name)){Write-Output "$name already stopped or identity changed"};$record.Remove($name)}
+ if(-not $ownMysql){Write-Output 'MySQL is shared with Laragon and is not stopped.'}
+ elseif(Active-Owned 'mysql'){
+  # A clean shutdown first; the process is ended only when that fails.
+  $previousPassword=$env:MYSQL_PWD;$passwordFile=Join-Path $mysqlHome 'root-password'
+  try{
+   $env:MYSQL_PWD=if(Test-Path -LiteralPath $passwordFile){Get-Content -LiteralPath $passwordFile -Raw}else{''}
+   & (Join-Path (Split-Path $tools.mysqld) 'mysqladmin.exe') --no-defaults --host=127.0.0.1 --port=3306 --user=root shutdown
+  }finally{$env:MYSQL_PWD=$previousPassword}
+  for($attempt=0;$attempt -lt 30 -and (Active-Owned 'mysql');$attempt++){Start-Sleep -Seconds 1}
+  if(Active-Owned 'mysql'){Stop-Process -Id $record['mysql'].pid}
+  $record.Remove('mysql');Write-Output 'mysql stopped'
+ }
  Save-State
- Write-Output 'MySQL is shared with Laragon and is not stopped.'
  exit 0
 }
 if($Action -eq 'status'){
@@ -34,15 +50,26 @@ if($Action -eq 'status'){
  exit 0
 }
 $mysql='C:/laragon/bin/mysql/mysql-8.4.3-winx64/bin/mysqld.exe'
-if(-not (Port-Listening 3306)){
+if($ownMysql){
+ if(-not(Active-Owned 'mysql')){
+  if(Port-Listening 3306){throw 'Port 3306 is used by another MySQL. Stop it, then start again.'}
+  $data=Join-Path $mysqlHome 'data'
+  if(-not(Test-Path -LiteralPath $data)){throw "Database folder is missing: $data"}
+  Start-Managed 'mysql' $tools.mysqld @('--no-defaults',"`"--datadir=$data`"",'--port=3306','--bind-address=127.0.0.1','--mysqlx=OFF','--default-time-zone=+00:00','--console') $mysqlHome
+  for($attempt=0;$attempt -lt 90 -and -not (Port-Listening 3306);$attempt++){Start-Sleep -Seconds 1}
+  if(-not(Port-Listening 3306)){throw 'MySQL did not start; inspect .local/runtime/mysql.stderr.log.'}
+ }
+}elseif(-not (Port-Listening 3306)){
  if(-not(Test-Path -LiteralPath $mysql)){throw 'MySQL 8.4.3 not found; start compatible Laragon MySQL yourself.'}
  Start-Managed 'mysql' $mysql @('--defaults-file=C:/laragon/bin/mysql/mysql-8.4.3-winx64/my.ini','--bind-address=127.0.0.1') (Split-Path $mysql)
  for($attempt=0;$attempt -lt 90 -and -not (Port-Listening 3306);$attempt++){Start-Sleep -Seconds 1}
  if(-not(Port-Listening 3306)){throw 'MySQL did not start; inspect private runtime logs.'}
 }
-$php=(Get-Command php.exe -ErrorAction Stop).Source
-$node=(Get-Command node.exe -ErrorAction Stop).Source
-$python=(Get-Command python.exe -ErrorAction Stop).Source
+if($Action -eq 'start-mysql'){exit 0}
+$php=if($tools){$tools.php}else{(Get-Command php.exe -ErrorAction Stop).Source}
+$node=if($tools){$tools.node}else{(Get-Command node.exe -ErrorAction Stop).Source}
+$python=if($tools){$tools.python}else{(Get-Command python.exe -ErrorAction Stop).Source}
+if($tools -and $tools.php_config){$env:PHPRC=$tools.php_config}
 $backend=Join-Path $root 'apps/backend';$frontend=Join-Path $root 'apps/frontend';$ai=Join-Path $root 'services/ai'
 $dotenv=Join-Path $backend '.env';if(-not(Test-Path -LiteralPath $dotenv)){throw 'Backend .env missing; follow setup instructions.'}
 $match=Select-String -LiteralPath $dotenv -Pattern '^IDPS_AI_SERVICE_KEY=(.+)$' | Select-Object -Last 1

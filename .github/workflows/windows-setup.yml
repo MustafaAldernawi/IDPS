@@ -1,0 +1,37 @@
+name: Windows setup
+on:
+  push:
+    paths: ['scripts/*.ps1', '.github/workflows/windows-setup.yml']
+  workflow_dispatch:
+jobs:
+  new-device:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up like a new computer
+        shell: powershell
+        run: |
+          # Hide the runner's own PHP and Python so the script has to install them.
+          $env:Path="$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0;$env:LOCALAPPDATA\Microsoft\WindowsApps"
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-new-device.ps1 -Yes
+          exit $LASTEXITCODE
+      - name: Start and check
+        shell: pwsh
+        run: |
+          ./scripts/local-runtime.ps1 -Action start
+          $health=$null
+          for($i=0;$i -lt 30 -and -not $health;$i++){try{$health=(Invoke-RestMethod http://127.0.0.1:8000/api/v1/health).data}catch{Start-Sleep 1}}
+          $health | ConvertTo-Json
+          if($health.database -ne 'up' -or $health.ai -ne 'up'){throw 'A service is down'}
+          $page=$null
+          for($i=0;$i -lt 30 -and -not $page;$i++){try{$page=Invoke-WebRequest http://127.0.0.1:5173}catch{Start-Sleep 1}}
+          if($page.StatusCode -ne 200){throw 'The page does not open'}
+          ./scripts/local-runtime.ps1 -Action status
+          ./scripts/local-runtime.ps1 -Action stop
+          ./scripts/local-runtime.ps1 -Action start-mysql
+          ./scripts/local-runtime.ps1 -Action stop
+      - name: Logs
+        if: failure()
+        shell: pwsh
+        run: Get-ChildItem .local/runtime/*.log -ErrorAction SilentlyContinue | ForEach-Object {"== $($_.Name)";Get-Content $_ -Tail 40}

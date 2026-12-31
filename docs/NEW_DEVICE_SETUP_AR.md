@@ -34,35 +34,32 @@
 
 ## جهاز Windows
 
-1. ثبّت البرامج التالية:
-   - [Git](https://git-scm.com) و[PowerShell 7](https://aka.ms/powershell) و[Composer](https://getcomposer.org)
-   - [Laragon](https://laragon.org) مع MySQL 8.4 وPHP 8.4.1 أو أحدث
-   - [Node.js](https://nodejs.org) 24.12 أو أحدث
-   - [Python](https://www.python.org) 3.13، مع اختيار **Add to PATH** أثناء التثبيت
-2. من إعدادات PHP في Laragon فعّل: `pdo_mysql` و`zip` و`gd` و`mbstring` و`fileinfo` و`openssl`.
-3. افتح Laragon وشغّل MySQL.
-4. افتح **PowerShell 7** ونزّل المشروع:
+1. افتح **PowerShell** ونزّل المشروع. إذا ظهر أن `git` غير موجود فثبّته بالأمر `winget install Git.Git` ثم افتح نافذة جديدة:
 
    ```powershell
    git clone https://github.com/MustafaAldernawi/IDPS.git
    cd IDPS
    ```
 
-5. شغّل الإعداد مرة واحدة:
+2. شغّل الإعداد مرة واحدة:
 
    ```powershell
-   ./scripts/setup-new-device.ps1
+   powershell -ExecutionPolicy Bypass -File scripts\setup-new-device.ps1
    ```
 
-   إذا كان لحساب `root` في MySQL كلمة مرور، اكتبها قبل الإعداد في `$env:IDPS_SETUP_PASSWORD`.
+   السكربت يفحص PowerShell 7 وPHP وNode.js وPython وMySQL وComposer، ويعرض الناقص. اكتب `y` ليثبّته من مصادره الرسمية، ووافق إذا طلب Windows الإذن.
 
-6. شغّل المنظومة. هذا هو الأمر الذي تحتاجه في كل مرة، بعد تشغيل Laragon:
+3. افتح نافذة PowerShell جديدة داخل مجلد المشروع وشغّل المنظومة. هذا هو الأمر الذي تحتاجه في كل مرة:
 
    ```powershell
-   ./scripts/local-runtime.ps1 -Action start
+   pwsh scripts\local-runtime.ps1 -Action start
    ```
 
 للإيقاف استخدم `stop` بدل `start`.
+
+- **من عنده Laragon:** شغّل MySQL من Laragon قبل الإعداد وقبل كل تشغيل، والسكربت يستخدمها. إذا كان لحساب `root` كلمة مرور، اكتبها قبل الإعداد في `$env:IDPS_SETUP_PASSWORD`.
+- **من ليس عنده Laragon:** لا يحتاجه. قاعدة البيانات تُنشأ داخل مجلد المشروع، وتعمل وتتوقف مع المنظومة.
+- ضع المشروع في مسار بحروف إنجليزية فقط، مثل `C:\IDPS`.
 
 ## الدخول
 
@@ -85,4 +82,4 @@
 
 ## حالة التجربة
 
-سكربت Mac جُرّب من البداية إلى تسجيل الدخول على نسخة نظيفة، بـPHP 8.4.1 وMySQL 26.10. سكربت Windows لم يُجرّب بعد على جهاز Windows.
+سكربت Mac جُرّب من البداية إلى تسجيل الدخول على نسخة نظيفة، بـPHP 8.4.1 وMySQL 26.10. سكربت Windows لم يُجرّب بعد على جهاز Windows؛ اختباره الآلي في `.github/workflows/windows-setup.yml`.
