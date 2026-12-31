@@ -1,5 +1,5 @@
 # Prepares a new Windows computer with demonstration data only. Safe to run again after a failure.
-# Checks PHP, Node.js, Python, MySQL and Composer, then installs only what is missing (winget, after one confirmation).
+# Checks PHP, Node.js, Python, MySQL and Composer, then installs only what is missing (after one confirmation).
 # It refuses to touch a computer that already has its own IDPS setup.
 # Run: powershell -ExecutionPolicy Bypass -File scripts\setup-new-device.ps1
 # A MySQL that already runs on port 3306 is used as is; if its root account has a password, set $env:IDPS_SETUP_PASSWORD first.
@@ -28,14 +28,29 @@ function Set-DotEnv([string]$key,[string]$value){
  $lines=@(Get-Content -LiteralPath $dotenv | Where-Object {-not $_.StartsWith("$key=")})
  Set-Content -LiteralPath $dotenv -Value ($lines+"$key=$value") -Encoding utf8NoBOM
 }
-function Install-Package([string]$id,[string]$version){
+function Install-Package([string]$id){
  if(-not(Get-Command winget -ErrorAction SilentlyContinue)){throw 'winget is missing. Install or update "App Installer" from the Microsoft Store, then run this again.'}
  Write-Host "Installing $id..."
  $arguments=@('install','--id',$id,'--exact','--source','winget','--silent','--disable-interactivity','--accept-package-agreements','--accept-source-agreements')
- if($version){$arguments+=@('--version',$version)}
  # The exit code is not trusted ("already installed" is an error for winget); each program is looked up again afterwards.
  & winget @arguments | Out-Host
  $env:Path=(@($env:Path,[Environment]::GetEnvironmentVariable('Path','Machine'),[Environment]::GetEnvironmentVariable('Path','User')) | Where-Object {$_}) -join ';'
+}
+# Not through winget: its MySQL address stops working when a newer release comes out. The archive address stays.
+# The SHA256 is the one published for this file in the winget catalogue.
+function Install-MySql{
+ Install-Package 'Microsoft.VCRedist.2015+.x64'
+ Write-Host 'Downloading MySQL 8.4.9 (130 MB)...'
+ $msi=Join-Path ([IO.Path]::GetTempPath()) "idps-mysql-$PID.msi"
+ $previousProgress=$ProgressPreference
+ try{
+  $ProgressPreference='SilentlyContinue'
+  Invoke-WebRequest -Uri 'https://cdn.mysql.com/archives/mysql-8.4/mysql-8.4.9-winx64.msi' -OutFile $msi -MaximumRetryCount 3 -RetryIntervalSec 5
+  if((Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash -ne '7C3CAEDE97BB4AF923505A92E0B9C9FAB1E5074A841B632387AF7FB059AFBD1E'){throw 'The MySQL download is damaged. Run this again.'}
+  Write-Host 'Installing MySQL 8.4.9...'
+  $process=Start-Process msiexec.exe -ArgumentList '/i',"`"$msi`"",'/passive','/norestart' -Verb RunAs -Wait -PassThru
+  if($process.ExitCode -notin 0,3010){throw "The MySQL installer failed with code $($process.ExitCode)."}
+ }finally{$ProgressPreference=$previousProgress;Remove-Item -LiteralPath $msi -ErrorAction SilentlyContinue}
 }
 function Confirm-Install([string[]]$names){
  Write-Host ''
@@ -87,7 +102,7 @@ $programs=@(
  @{name='Node.js 24';id='OpenJS.NodeJS.24';find={Find-Node}},
  @{name='Python 3.13';id='Python.Python.3.13';find={Find-Python}}
 )
-if($ownMysql){$programs+=@{name='MySQL 8.4';id='Oracle.MySQL';version='8.4.9';find={Find-Mysqld}}}
+if($ownMysql){$programs+=@{name='MySQL 8.4';find={Find-Mysqld}}}
 $missing=@()
 foreach($program in $programs){
  $program.path=& $program.find
@@ -96,9 +111,9 @@ foreach($program in $programs){
 if($missing.Count){
  Confirm-Install @($missing | ForEach-Object {$_.name})
  foreach($program in $missing){
-  Install-Package $program.id $program.version
+  if($program.id){Install-Package $program.id}else{Install-MySql}
   $program.path=& $program.find
-  if(-not $program.path){throw "$($program.name) could not be installed. Read the winget message above, then run this again."}
+  if(-not $program.path){throw "$($program.name) could not be installed. Read the messages above, then run this again."}
  }
 }
 $php=$programs[0].path;$node=$programs[1].path;$python=$programs[2].path
