@@ -266,3 +266,15 @@ Production, crude and plans expose scope-filtered revision and decision history.
 - MySQL: migration `2026_12_31_260000_create_crude_shipments_and_berths`. Rollback deletes these records; back up first. Then run `php artisan db:seed` and `scripts/harden_local_mysql.php`.
 - Not done: correcting a wrong vessel time after it is saved, tonne–barrel conversion, and comparing actual blends with the planned recipe.
 - Verification: 112 of 113 backend tests passed locally; the remaining one requires MySQL 8.4. Frontend lint, 40 tests, typecheck and build passed. Migration upgrade, rollback and re-upgrade passed on the demo database. Of five vessels taking one berth at once, one was accepted; of five simultaneous approvals of one depot export, one was. Occupancy, the summary and the export form were checked in a browser with synthetic data.
+
+## Local trial on macOS — 2026-12-31
+
+- `scripts/local-runtime.sh start|status|stop` runs the database, API, frontend, queue and scheduler on 127.0.0.1 only. Data, secrets, trial accounts and backups are in the git-ignored `.local/`; stopping deletes nothing.
+- The local database is MySQL 26.10 from Homebrew, not the 8.4 target. CI covers 8.4. Move data with a dump (`--set-gtid-purged=OFF`), never by copying the data folder.
+- First access setup, entered through the audited API and awaiting confirmation: nine departments, six new roles for movement, marine, crude distribution and product distribution, and catalog items for reformate, light naphtha, MTBE, gasoline 95 and Wafa crude. No tanks or quality limits were invented.
+- The 2021–2023 monthly files are staged with 437 open review cases. Nothing is approved.
+- The AI service runs on 127.0.0.1:8001 with Python 3.13 in `.local/ai-venv`. Six `research_only` models were trained on the unapproved 2021–2023 data: train 2021-04 to 2021-12, validation 2022, test 2023. They cannot be promoted or used for a forecast.
+- Test error (WAPE) of the method chosen on validation: diesel 11.1%, heavy fuel oil 12.0%, unprocessed naphtha 15.9% (all last month); gasoline 32.4% (three-month mean); kerosene 36.1% (random forest, against 14.7% for last month); LPG 55.1% (same month last year). ML did not beat the baselines reliably.
+- A forecast needs approved actuals for the three months before the target, entered before the target month starts. Approving 2021–2023 today does not make it point-in-time history, so an approved model stays `not_ready` until such history accumulates.
+- The training screen now shows a method comparison and hides the datasets tab from users without `dataset.read`.
+- Verified: start, stop and restart; backup and restore with matching counts; access of the new roles.
