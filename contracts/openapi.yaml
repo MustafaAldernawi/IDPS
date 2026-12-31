@@ -1122,6 +1122,51 @@ paths:
         '200': {description: Updated record}
         '403': {$ref: '#/components/responses/Forbidden'}
         '409': {$ref: '#/components/responses/Conflict'}
+  /daily-report:
+    get:
+      tags: [Production]
+      summary: Daily production report of one facility and day; needs planning.read
+      description: Computed from approved records and the typed sheet of that day. Unknown values are null, never zero.
+      parameters:
+        - {in: query, name: facility_id, required: true, schema: {type: string, format: uuid}}
+        - {in: query, name: date, required: true, schema: {type: string, format: date}, description: Not later than today in Tripoli}
+      responses:
+        '200': {description: Sheet, crude, year to date, products, asphalt, fuel, port list, pending count and warnings}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/Invalid'}
+    put:
+      tags: [Production]
+      summary: Save the typed values of a day, replacing the previous ones; needs planning.write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facility_id, date, lock_version, source_reference, values]
+              properties:
+                facility_id: {type: string, format: uuid}
+                date: {type: string, format: date}
+                lock_version: {type: integer, minimum: 0, description: 0 for the first save of a day}
+                source_reference: {type: string}
+                weather_code: {type: [string, 'null'], enum: [good, moderate, bad, null]}
+                port_code: {type: [string, 'null'], enum: [open, closed, null]}
+                remarks: {type: [string, 'null']}
+                values:
+                  type: array
+                  items:
+                    type: object
+                    required: [metric]
+                    properties:
+                      metric: {type: string, example: capacity.CDU_1}
+                      quantity: {type: [string, 'null'], description: Decimal as text}
+                      flag: {type: [string, 'null'], enum: [at_least, shutdown, null]}
+      responses:
+        '200': {description: Updated report}
+        '201': {description: First save of the day}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
   /berth-occupancy:
     get:
       tags: [Distribution]
@@ -1215,6 +1260,28 @@ paths:
       responses:
         '201': {description: Scheduled call}
         '422': {$ref: '#/components/responses/Invalid'}
+  /vessel-calls/{id}/details:
+    post:
+      tags: [Distribution]
+      summary: Set the voyage number and announced cargo of a call; needs marine.write
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lock_version]
+              properties:
+                lock_version: {type: integer}
+                voyage_no: {type: [string, 'null'], maxLength: 64}
+                cargo_name: {type: [string, 'null'], maxLength: 255}
+                planned_quantity: {type: [string, 'null'], description: Tonnes}
+      responses:
+        '200': {description: Updated call}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
   /vessel-calls/{id}/correct:
     post:
       tags: [Distribution]

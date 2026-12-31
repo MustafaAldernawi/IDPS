@@ -297,3 +297,16 @@ Production, crude and plans expose scope-filtered revision and decision history.
 - Fixed: a laboratory sample with an upper limit and no lower limit was refused.
 - Known gaps shown by the daily form: no screen for its operating readings (temperatures, pressures, pH, iron), and laboratory results cannot be negative, so the kerosene freezing point (−53 °C) cannot be entered.
 - No migration and no new permission. Verification: 116 of 117 backend tests passed locally; the remaining one requires MySQL 8.4. Frontend lint, 42 tests and build passed. All pages of the operations manager opened without an error on the demo copy, and row counts of the working database did not change.
+
+## Batch 30 — daily report: data and calculations
+
+- New page «التقرير اليومي» in the order of the refinery's detailed daily form, for one facility and day. Method: `docs/08_KPI_METHODOLOGY.md`, section 3c.
+- Read from approved records: crude processed and received, crude shares, production, tank stocks, releases, internal fuel, vessels and shipments. A count shows records of the day that are not approved yet.
+- Typed on the page, because nothing else holds them: unit capacity or shutdown, operating days, ullage days, barrels, year-to-date figures from the paper, the Benghazi asphalt plant, oil cans, weather, port state and remarks. No existing measurement is typed twice.
+- Benghazi appears only as typed lines of this report. It is still not a facility with its own records.
+- Vessel calls gain voyage number, cargo and announced tonnes, which can be edited until the call is cancelled.
+- The page is an unsigned draft. Saving overwrites the day's typed values; the audit log keeps the old ones, and a save based on an outdated copy is refused.
+- API: `GET/PUT /daily-report`, `POST /vessel-calls/{id}/details`. No new permission: `planning.read` opens the page and `planning.write` saves it. Planning readers therefore see that day's stocks, shipments and vessels here even without the movement, distribution or marine permissions.
+- MySQL: migration `2026_12_31_270000_create_daily_sheets`. Rollback deletes the sheets and the cargo details; back up first. Then run `php artisan db:seed`, which adds heavy naphtha (stage `other`, so it is not forecast), and `scripts/harden_local_mysql.php`.
+- Not done: the three signatures, locking after the manager signs, sending, and the two PDF forms. Daily production and crude still need one approved record each.
+- Verification: 127 of 128 backend tests passed locally; the remaining one requires MySQL 8.4. Frontend lint, 47 tests and build passed. Migration upgrade, rollback and re-upgrade passed on the demo database. Entry, saving, the port list and the phone layout were checked in a browser on the demo copy, which has no daily crude records, so daily processed crude and its shares were checked by tests only.

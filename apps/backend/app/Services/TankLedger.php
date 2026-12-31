@@ -151,7 +151,7 @@ class TankLedger
         $feeds = self::within(DB::table('crude_feed_records'), 'facility_id', $facilities)->where('status', 'approved')->where('period_month', $period)->get()
             ->groupBy(fn (object $row) => $row->facility_id.'|'.$row->crude_id.'|'.$row->unit_code);
         foreach ($feeds as $key => $records) {
-            $rows[$key]['processed'] = $this->facilityTotal($records->all());
+            $rows[$key]['processed'] = self::facilityTotal($records->all());
         }
         $crudes = DB::table('crude_catalog')->pluck('name_ar', 'id');
         $result = [];
@@ -221,7 +221,7 @@ class TankLedger
             ->groupBy(fn (object $row) => $row->facility_id.'|'.$row->utility_code.'|'.$row->unit_code);
         foreach ($groups as $key => $records) {
             [$facility, $utility, $unit] = explode('|', $key);
-            $total = $this->facilityTotal($records->all());
+            $total = self::facilityTotal($records->all());
             $result[] = ['id' => $key, 'facility_id' => $facility, 'utility_code' => $utility, 'unit_code' => $unit, 'quantity' => $total['quantity'], 'total_status' => $total['conflict'] ? 'source_conflict' : 'valid'];
         }
 
@@ -234,7 +234,7 @@ class TankLedger
      * @param  array<object>  $records
      * @return array{quantity: ?string, conflict: bool}
      */
-    private function facilityTotal(array $records): array
+    public static function facilityTotal(array $records): array
     {
         $scopes = collect($records)->groupBy(fn (object $row) => $row->unit_id ?? '')->map(fn ($rows) => PeriodTotal::resolve($rows));
         if ($scopes->has('') && ($scopes['']['conflict'] || $scopes['']['quantity'] !== null)) {
@@ -254,7 +254,7 @@ class TankLedger
     }
 
     /** @return list<string>|null null means every facility, an empty list means no access */
-    private static function facilities(Request $request, string $permission): ?array
+    public static function facilities(Request $request, string $permission): ?array
     {
         $scopes = DB::table('user_roles as ur')->join('role_permissions as rp', 'rp.role_id', '=', 'ur.role_id')->join('permissions as p', 'p.id', '=', 'rp.permission_id')
             ->where('ur.user_id', $request->user()->id)->where('p.code', $permission)->whereNull('ur.unit_id')->pluck('ur.facility_id');

@@ -11,6 +11,7 @@ import AdminView from './components/AdminView.vue'
 import ReportsView from './components/ReportsView.vue'
 import DefinitionsView from './components/DefinitionsView.vue'
 import ReferencesView from './components/ReferencesView.vue'
+import DailyReport from './components/DailyReport.vue'
 import DailyReadiness from './components/DailyReadiness.vue'
 import MonitoringView from './components/MonitoringView.vue'
 import AlertsView from './components/AlertsView.vue'
@@ -30,6 +31,7 @@ const api = createApi(() => user.value?.id, () => { signedOut(); error.value = '
 const navigation = [
   { key: 'overview', title: 'نظرة عامة', subtitle: 'مؤشرات موثقة وقراءة موحدة للأداء', group: 'الرئيسية', icon: '▦' },
   { key: 'pending', title: 'بانتظار اعتمادك', subtitle: 'السجلات المحالة إليك وسجلاتك المرفوضة', group: 'الرئيسية', icon: '✓' },
+  { key: 'daily-report', title: 'التقرير اليومي', subtitle: 'بيانات اليوم وحساباتها بترتيب التقرير الورقي', group: 'الرئيسية', icon: '▤' },
   { key: 'tank-balances', title: 'أرصدة الخزانات', subtitle: 'محسوبة من آخر قياس والحركات المعتمدة بعده', group: 'الخزانات والحركة', icon: '◫' },
   { key: 'movement-summary', title: 'ملخص الحركة والتوزيع', subtitle: 'الشحن والجاهز للشحن وتوزيع الخام وإنتاج المرافق', group: 'الخزانات والحركة', icon: '▦' },
   ...resources,
@@ -56,6 +58,7 @@ permissionMap.definitions = ['engineering.read', 'production.approve', 'planning
 permissionMap.transcriptions = ['imports.read']
 permissionMap.annotations = ['engineering.read', 'production.approve']
 permissionMap.references = ['catalogs.read', 'quality.read', 'production.read', 'engineering.read']
+permissionMap['daily-report'] = ['planning.read']
 permissionMap['daily-readiness'] = ['engineering.read']
 permissionMap['model-monitoring'] = ['ai.read']
 for (const key of ['receipts', 'transfers', 'tank-measurements', 'product-receipts']) permissionMap[key] = ['movement.read', 'movement.write', 'movement.approve']
@@ -153,6 +156,7 @@ function navigate(key: string) { openPage(key); changingPassword.value = false; 
         <ReportsView v-else-if="active === 'reports'" :api="api" />
         <DefinitionsView v-else-if="active === 'definitions'" :api="api" />
         <ReferencesView v-else-if="active === 'references'" :api="api" />
+        <DailyReport v-else-if="active === 'daily-report'" :api="api" />
         <DailyReadiness v-else-if="active === 'daily-readiness'" :api="api" />
         <MonitoringView v-else-if="active === 'model-monitoring'" :api="api" />
         <AlertsView v-else-if="active === 'alerts'" :api="api" />

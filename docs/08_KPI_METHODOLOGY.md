@@ -52,6 +52,19 @@ Yield% = product / feed for the same months. For the Zawiya asphalt unit, feed m
 - A running month is measured up to now. A berth with no records has no value, not 0%.
 - The 2020 deck prints these figures without a definition; marine operations should confirm this one.
 
+## 3c. Daily production report
+
+Follows the two printed forms of 2026-12-28 (detailed, and the summary for N.O.C). Only approved records of the Tripoli calendar day count.
+
+- `Crude share% = 100 × one crude processed / all crude processed` that day.
+- `Year to date = last cumulative figure typed from the paper + approved records after it`, or from 1 January when no figure was typed. Processed crude needs a record for every day, or a monthly record for a whole month; otherwise it is unavailable. A day without a receipt cannot be told from a forgotten one, so received crude needs a typed starting figure.
+- `Stock` is the tank balance at the end of the day. One tank without a measurement leaves the product's stock unknown.
+- `Free space (t) = tank capacities − stock`.
+- `Released and not shipped` = approved quality releases less approved shipments. Whether this is the form's «جاهز للتصدير» is unconfirmed.
+- Barrels are typed and never converted. A ratio outside 6–10 barrels per tonne is flagged.
+
+Typed as printed, because the formula is unconfirmed: unit capacity %, operating days, ullage in days. On the form of 2026-12-28, refinery operating days (7) are close to crude stock / daily feed (7.8), but the same calculation for the Zawiya asphalt unit gives about 33 against a printed 14. Received crude year to date is printed at 7.728 barrels per tonne while the other crude figures use 7.768.
+
 ## 4. Reconciliation framework
 
 For each scope/period:

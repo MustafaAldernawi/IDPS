@@ -18,3 +18,19 @@
 .table-scroll td { font-variant-numeric: tabular-nums; }
 .nav-count { margin-right: auto; font-size: 11px; background: #fbf2e3; color: #7a5520; }
 .local-chip.demo{display:flex;color:#8a4b00;font-weight:700}.local-chip.demo i{background:#d98a1f}
+
+.daily-report .table-scroll tbody th { font-weight: 600; color: var(--ink); white-space: nowrap; }
+.sheet-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 18px; padding: 22px; }
+.sheet-fields .wide { grid-column: 1 / -1; }
+.sheet-field { display: flex; flex-direction: column; gap: 7px; font-size: 11px; }
+.sheet-pair, .sheet-check { display: flex; align-items: center; gap: 8px; }
+.sheet-check label { display: inline; font-size: 12px; white-space: nowrap; }
+.sheet-input { width: 100%; min-width: 96px; max-width: 170px; text-align: right; font-variant-numeric: tabular-nums; }
+.sheet-mix + .sheet-mix::before { content: ' · '; }
+.sheet-actions { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; padding: 14px 22px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); }
+.daily-report .table-scroll td { max-width: none; overflow: visible; white-space: normal; }
+.daily-report td > .sheet-input { display: block; }
+.daily-report td > .sheet-input:not(:first-child) { margin-top: 6px; }
+.sheet-fields > label, .sheet-field { font-size: 12px; font-weight: 500; }
+.sheet-input { font-weight: 400; }
+.sheet-date { margin-inline-start: 6px; }

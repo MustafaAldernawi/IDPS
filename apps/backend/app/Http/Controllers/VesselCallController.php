@@ -16,6 +16,9 @@ class VesselCallController extends Controller
     /** Each step, the status it needs and the time it records. */
     private const STEPS = ['arrive' => ['scheduled', 'arrived', 'arrived_at'], 'berth' => ['arrived', 'berthed', 'berthed_at'], 'start' => ['berthed', 'operating', 'operation_started_at'], 'depart' => ['operating', 'departed', 'departed_at']];
 
+    /** As announced before loading. What was really moved comes from the approved shipments and receipts. */
+    private const CARGO = ['voyage_no' => 'nullable|string|max:64', 'cargo_name' => 'nullable|string|max:255', 'planned_quantity' => ['nullable', 'regex:/^\d{1,14}(\.\d{1,6})?$/', 'numeric', 'gt:0']];
+
     public function index(Request $request): JsonResponse
     {
         $data = $request->validate(['status' => 'nullable|in:scheduled,arrived,berthed,operating,departed,cancelled', 'purpose' => 'nullable|in:discharge_crude,load_crude,discharge_material,load_product', 'per_page' => 'nullable|integer|between:1,100']);
@@ -35,7 +38,7 @@ class VesselCallController extends Controller
         $data = $request->validate([
             'facility_id' => 'required|uuid|exists:facilities,id', 'vessel_name' => 'required|string|max:255', 'purpose' => 'required|in:discharge_crude,load_crude,discharge_material,load_product',
             'berth_id' => 'nullable|uuid|exists:berths,id', 'expected_at' => 'required|date', 'source_reference' => 'required|string|max:500', 'notes' => 'nullable|string|max:2000',
-        ]);
+        ] + self::CARGO);
         self::authorizeFacility($request, $data['facility_id']);
         self::berth($data['berth_id'] ?? null, $data['facility_id']);
         $now = now('UTC')->format('Y-m-d H:i:s.u');
@@ -82,6 +85,28 @@ class VesselCallController extends Controller
             DB::table('vessel_calls')->where('id', $id)->update($changes);
             $after = array_merge((array) $row, $changes);
             Governance::audit($request, $action, 'vessel-calls', $id, (array) $row, $after, $data['reason'] ?? null);
+
+            return response()->json(['data' => $after]);
+        });
+    }
+
+    /** The announced cargo can change until the call ends, whatever step the vessel has reached. */
+    public function details(Request $request, string $id): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $id): JsonResponse {
+            $row = DB::table('vessel_calls')->where('id', $id)->lockForUpdate()->first();
+            abort_unless($row, 404);
+            self::authorizeFacility($request, $row->facility_id);
+            $data = $request->validate(['lock_version' => 'required|integer'] + self::CARGO);
+            abort_unless((int) $data['lock_version'] === $row->lock_version, 409, 'تغيّرت الرحلة. حدّث الصفحة ثم أعد المحاولة.');
+            abort_if($row->status === 'cancelled', 409, 'الرحلة ملغاة.');
+            $changes = ['lock_version' => $row->lock_version + 1, 'updated_at' => now('UTC')->format('Y-m-d H:i:s.u')];
+            foreach (array_keys(self::CARGO) as $field) {
+                $changes[$field] = $data[$field] ?? null;
+            }
+            DB::table('vessel_calls')->where('id', $id)->update($changes);
+            $after = array_merge((array) $row, $changes);
+            Governance::audit($request, 'details', 'vessel-calls', $id, (array) $row, $after);
 
             return response()->json(['data' => $after]);
         });
