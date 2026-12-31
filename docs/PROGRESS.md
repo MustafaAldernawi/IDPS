@@ -346,3 +346,12 @@ Production, crude and plans expose scope-filtered revision and decision history.
 - Also fixed: record tables no longer widen the page on phones.
 - API: `/export-allocations` with the same operations as the other records, `allocation_id` on `/product-shipments`, `allocated` per product in `GET /daily-report`, `allocations` in `GET /movement-summary`.
 - MySQL: migration `2026_12_31_300000_create_export_allocations`. Rollback deletes the export releases and their links; back up first. Then run `scripts/harden_local_mysql.php`.
+
+## Batch 34 — interface redesign
+
+- Presentation only: no MySQL, API, permission or calculation change. Glass on floating layers, solid data surfaces, larger text, Tajawal typeface from `@fontsource/tajawal` (new dependency, OFL, works offline).
+- Easier use: page search (Ctrl/⌘ K), folding menu groups, account menu, bottom bar on phones, and the browser back button now returns to the previous page.
+- Record, vessel and berth details open in a side sheet; a click on the whole row opens it. Identifiers are folded under «المعرّفات التقنية». A sheet with typed text closes only from its close button.
+- Decimals are shown without trailing zeros (13687.000000 → 13,687); no digit is rounded. Recording and approval times are now shown in Tripoli time instead of raw UTC.
+- Evidence: 60 frontend tests, type check, lint and build passed; every page of the planning engineer's menu was opened at desktop and phone width on the demonstration copy. Owner UAT pending.
+- Welcome animation for a visitor who arrives signed out, at the owner's request: an oil drop falls and the refinery's own emblem assembles part by part, then «تسجيل الدخول» uncovers the form. The emblem is redrawn as vector shapes from the 150-pixel logo file for this screen only; replace it if the refinery supplies an official vector file. It never covers an error, a running session or a sign-out, Enter or Esc skips it, a click completes it, and reduced motion shows the finished picture. Frontend tests are now 62.

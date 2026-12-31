@@ -135,8 +135,8 @@ function registerTotal(key: string) {
 </template>
 <style scoped>
 .register-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 1px; background: var(--line); margin: 0; }
-.register-grid > div { background: #fff; padding: 1.1rem 1.35rem; }
-.register-grid dt, .register-note { color: #536858; font-size: .8rem; }
+.register-grid > div { background: var(--surface-solid); padding: 1.1rem 1.35rem; }
+.register-grid dt, .register-note { color: var(--muted); font-size: .8rem; }
 .register-grid dd { margin: .25rem 0 0; color: var(--green); font-size: 1.65rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .register-note { margin: 0; padding: .75rem 1.35rem; border-block-start: 1px solid var(--line); }
 .register-grid h3 { margin: 0 0 .75rem; font-size: .9rem; }
@@ -147,9 +147,9 @@ function registerTotal(key: string) {
 .trend-bars { min-block-size: 1.3rem; display: grid; align-content: center; gap: .2rem; border-inline-start: 1px solid var(--line); }
 .trend-bars > div { block-size: .55rem; border-start-end-radius: .25rem; border-end-end-radius: .25rem; }
 .trend-actual { background: var(--green); }
-.trend-target { background: #99753d; }
+.trend-target { background: var(--gold); }
 .trend-legend { display: flex; gap: 1rem; }
 .trend-legend span::before { content: ''; display: inline-block; inline-size: .6rem; block-size: .6rem; margin-inline-end: .35rem; background: var(--green); }
-.trend-legend span:last-child::before { background: #99753d; }
+.trend-legend span:last-child::before { background: var(--gold); }
 </style>
 

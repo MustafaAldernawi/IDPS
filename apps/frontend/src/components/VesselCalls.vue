@@ -5,6 +5,7 @@ import { useAccess } from '../lib/access'
 import { amount, display, localTime } from '../lib/presentation'
 import { vesselPurposes, type Field } from '../lib/resources'
 import DataTable from './DataTable.vue'
+import DetailSheet from './DetailSheet.vue'
 import RecordEditor from './RecordEditor.vue'
 
 const props = defineProps<{ api: Api }>()
@@ -89,7 +90,7 @@ async function advance() {
       <div class="inline-filters"><label>الحالة<select v-model="status" @change="page = 1; load()"><option value="">كل الحالات</option><option v-for="value in ['scheduled', 'arrived', 'berthed', 'operating', 'departed', 'cancelled']" :key="value" :value="value">{{ display(value) }}</option></select></label></div>
       <button v-if="mayWrite" class="button primary" @click="creating = !creating; selected = null">{{ creating ? 'إغلاق النموذج' : '+ إضافة رحلة' }}</button>
     </div>
-    <p v-if="error" role="alert" class="notice danger">{{ error }}</p><p v-if="success" role="status" class="notice positive">{{ success }}</p>
+    <p v-if="error && !selected" role="alert" class="notice danger">{{ error }}</p><p v-if="success" role="status" class="notice positive">{{ success }}</p>
     <div v-if="creating" class="panel"><div class="panel-title"><h2>رحلة جديدة</h2></div><RecordEditor :fields="fields" direct :api="api" :busy="busy" :errors="errors" @save="save" @cancel="creating = false" /></div>
     <div class="panel">
       <div class="panel-title"><h2>جدول السفن</h2><div class="panel-actions"><span class="muted">{{ display(total) }} رحلة</span><button class="text-button" :disabled="loading" @click="load">↻ تحديث</button></div></div>
@@ -98,8 +99,7 @@ async function advance() {
       <DataTable v-else :rows="rows" :columns="['vessel_name', 'purpose', 'berth_name', 'expected_at', 'berthed_at', 'departed_at', 'status']" selectable @select="open" />
       <div v-if="lastPage > 1" class="pagination"><button class="button secondary" :disabled="page <= 1 || loading" @click="page--; load()">السابق</button><span>الصفحة {{ page }} من {{ lastPage }}</span><button class="button secondary" :disabled="page >= lastPage || loading" @click="page++; load()">التالي</button></div>
     </div>
-    <div v-if="selected" class="panel detail-panel">
-      <div class="panel-title"><h2>{{ selected.vessel_name }}</h2><button class="text-button" @click="selected = null">إغلاق ×</button></div>
+    <DetailSheet v-if="selected" :key="String(selected.id)" :title="display(selected.vessel_name)" :error="error" @close="selected = null; error = ''">
       <dl class="detail-grid">
         <div><dt>الموعد المتوقع</dt><dd>{{ localTime(selected.expected_at) }}</dd></div><div><dt>الوصول</dt><dd>{{ localTime(selected.arrived_at) }}</dd></div>
         <div><dt>المرسى</dt><dd>{{ display(selected.berth_name) }}</dd></div><div><dt>الرسو</dt><dd>{{ localTime(selected.berthed_at) }}</dd></div>
@@ -118,6 +118,6 @@ async function advance() {
           <div class="button-row"><button class="button primary" :disabled="busy">{{ busy ? 'جارٍ الحفظ…' : 'حفظ' }}</button></div>
         </template>
       </form>
-    </div>
+    </DetailSheet>
   </section>
 </template>

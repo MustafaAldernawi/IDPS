@@ -7,6 +7,7 @@ export const labels: Record<string, string> = {
   purpose: 'نوع العملية', berth: 'المرسى', berth_id: 'المرسى', berth_name: 'المرسى', berthed_at: 'الرسو', reason_code: 'السبب', ended_at: 'النهاية', occupancy_pct: 'الإشغال %', weather_pct: 'رداءة الطقس %', emergency_maintenance_pct: 'صيانة طارئة %', planned_maintenance_pct: 'صيانة مبرمجة %', free_pct: 'فارغ %', vessel_count: 'السفن', loading_count: 'للشحن', discharge_count: 'للتفريغ', occupancy_status: 'حالة البيانات', origin_kind: 'مصدر الخام', origin_name: 'المصدر', depot_name: 'المستودع', owner_name: 'مالك الشحنة', quantity_bbl: 'بالبرميل', expected_at: 'الموعد المتوقع', arrived_at: 'الوصول', operation_started_at: 'بدء العملية', departed_at: 'المغادرة',
   shift_code: 'الوردية', unit_name: 'الوحدة التشغيلية', operating_days: 'أيام التشغيل', stopped_days: 'أيام التوقف', stop_reason: 'سبب التوقف', feed: 'المكرر الفعلي (طن)', service_factor: 'معامل الخدمة %', productivity_factor: 'معامل الإنتاجية %', yield_pct: 'النسبة من التغذية %', unit_status: 'حالة البيانات',
   product_name: 'المنتج', crude_name: 'الخام', production_record_id: 'سجل الإنتاج',
+  replaces_id: 'يصحح السجل', created_by: 'سجّله', approved_by: 'اعتمده', updated_at: 'آخر تعديل', lock_version: 'رقم التحديث',
   id: 'المعرف', name: 'الاسم', name_ar: 'الاسم', code: 'الرمز', status: 'الحالة', period: 'الفترة', business_date: 'تاريخ العمل',
   product_code: 'المنتج', metric_code: 'المقياس', item_code: 'الصنف', quantity: 'الكمية', unit_code: 'الوحدة', actual_or_target: 'نوع القياس',
   source_reference: 'مرجع المصدر', source_file_id: 'معرف المصدر', revision_no: 'المراجعة', revision: 'المراجعة', created_at: 'تاريخ التسجيل',
@@ -31,7 +32,7 @@ export const states: Record<string, string> = {
   reviewed: 'تمت المراجعة', superseded: 'له إصدار أحدث', queued: 'في الانتظار', running: 'قيد التنفيذ', completed: 'مكتمل', failed: 'تعذر التنفيذ',
   candidate: 'مرشح للتقييم', active: 'مفعّل', inactive: 'معطّل', archived: 'مؤرشف', not_ready: 'غير جاهز', ML_NOT_READY: 'النموذج غير جاهز',
   research_only: 'بحثي فقط', research: 'بحثي', operational: 'تشغيلي', PROVISIONAL: 'أولي غير معتمد', actual: 'فعلي', target: 'مستهدف',
-  semi_actual: 'شبه فعلي', cumulative: 'تراكمي', monthly: 'شهري', month: 'شهري', daily: 'يومي', shift: 'وردية',
+  percent: '%', semi_actual: 'شبه فعلي', cumulative: 'تراكمي', monthly: 'شهري', month: 'شهري', daily: 'يومي', shift: 'وردية',
   statistical_baseline: 'خط أساس إحصائي', engineering_baseline: 'خط أساس هندسي', ml_model: 'نموذج تعلم آلي', scenario_estimate: 'سيناريو افتراضي',
   unavailable: 'غير متاح', insufficient_data: 'بيانات غير كافية', planned: 'مخطط', unplanned: 'غير مخطط', trip: 'توقف مفاجئ',
   pending_review: 'بانتظار التعريف الهندسي', definition_pending: 'تعريف المؤشر قيد الاعتماد', product_scope_required: 'يلزم نطاق منتج معتمد', source_conflict: 'تعارض بين السجلات — يحتاج مراجعة', missing_actual: 'الفعلي غير متاح', missing_target: 'المستهدف غير متاح', zero_target: 'المستهدف صفر — النسبة غير معرفة', valid: 'صالح ضمن النطاق', approved_only: 'معتمد فقط', missing_or_zero_denominator: 'المقام مفقود أو صفر', mass: 'كتلة', volume: 'حجم', energy: 'طاقة', time: 'زمن', ratio: 'نسبة', quality: 'جودة',
@@ -53,7 +54,8 @@ export function plainNumber(value: string): string {
   return value.replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit))).replace(/٫/g, '.').replace(/[,٬\s]/g, '')
 }
 export function displayField(key: string, value: unknown): string {
-  return ['occurred_at', 'last_measured_at', 'expected_at', 'arrived_at', 'berthed_at', 'operation_started_at', 'departed_at', 'started_at', 'ended_at'].includes(key) ? localTime(value) : display(value)
+  if (typeof value === 'string' && /^-?\d+\.\d{2,}$/.test(value) && !/code|reference|version|name|notes|reason|id$/.test(key)) return amount(value)
+  return ['occurred_at', 'last_measured_at', 'expected_at', 'arrived_at', 'berthed_at', 'operation_started_at', 'departed_at', 'started_at', 'ended_at', 'created_at', 'updated_at', 'approved_at', 'available_at'].includes(key) ? localTime(value) : display(value)
 }
 export function display(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—'

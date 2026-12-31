@@ -2,7 +2,8 @@
 
 ## UX principles
 
-- Clean, professional, consistent RTL Arabic; English technical identifiers unambiguous; no unnecessary animation/glass gimmicks.
+- Clean, professional, consistent RTL Arabic; English technical identifiers unambiguous; no unnecessary animation.
+- Owner decision 2026-12-31: glass (blur) is used for floating layers only — menu, top bar, sheets, sign-in. Tables and forms stay on nearly opaque surfaces. Typeface: Tajawal, self-hosted.
 - Desktop primary 1440px for engineers, tablet/mobile responsive for managers and supervisors; consistent reading hierarchy.
 - Never show demonstration forecast numbers unmarked; always distinguish `Verified Actual`, `Approved Target`, `Model Forecast`, `Assumption-based Scenario`, `Stale`, `Not Ready`.
 - Display freshness and source timestamps prominently; last imported report != live operational dashboard.

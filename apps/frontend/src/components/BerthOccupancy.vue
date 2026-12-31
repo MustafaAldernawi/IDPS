@@ -5,6 +5,7 @@ import { useAccess } from '../lib/access'
 import { display, localTime } from '../lib/presentation'
 import type { Field } from '../lib/resources'
 import DataTable from './DataTable.vue'
+import DetailSheet from './DetailSheet.vue'
 import RecordEditor from './RecordEditor.vue'
 
 const props = defineProps<{ api: Api }>()
@@ -61,7 +62,7 @@ function advance() {
       <div class="inline-filters"><label>من شهر<input v-model="from" type="month" required /></label><label>إلى شهر<input v-model="to" type="month" required /></label></div>
       <button class="button primary" :disabled="loading">{{ loading ? 'جارٍ الحساب…' : 'عرض الإشغال' }}</button>
     </form>
-    <p v-if="error" role="alert" class="notice danger">{{ error }}</p><p v-if="success" role="status" class="notice positive">{{ success }}</p>
+    <p v-if="error && !selected" role="alert" class="notice danger">{{ error }}</p><p v-if="success" role="status" class="notice positive">{{ success }}</p>
     <p v-if="unplaced" class="notice warning">{{ display(unplaced) }} رحلة في الفترة بلا مرسى أو وقت رسو، ولم تدخل في الحساب.</p>
     <div class="panel">
       <div class="panel-title"><h2>إشغال كل مرسى</h2><span v-if="asOf" class="muted">محسوب حتى {{ localTime(asOf) }}</span></div>
@@ -79,8 +80,7 @@ function advance() {
       <div v-else class="empty-state"><p>لا توجد فترات إغلاق مسجلة.</p></div>
       <div v-if="lastPage > 1" class="pagination"><button class="button secondary" :disabled="page <= 1 || loading" @click="page--; load()">السابق</button><span>الصفحة {{ page }} من {{ lastPage }}</span><button class="button secondary" :disabled="page >= lastPage || loading" @click="page++; load()">التالي</button></div>
     </div>
-    <div v-if="selected" class="panel detail-panel">
-      <div class="panel-title"><h2>{{ selected.berth_name }} · {{ display(selected.reason_code) }}</h2><button class="text-button" @click="selected = null">إغلاق ×</button></div>
+    <DetailSheet v-if="selected" :key="String(selected.id)" :title="`${display(selected.berth_name)} · ${display(selected.reason_code)}`" :error="error" @close="selected = null; error = ''">
       <p v-if="selected.status !== 'recorded'" class="empty-state">هذا السجل ملغى.</p>
       <form v-else class="review-actions" @submit.prevent="advance">
         <div class="button-row"><button v-if="!selected.ended_at" type="button" class="button secondary" :aria-pressed="step.action === 'end'" @click="step.action = 'end'">إنهاء الإغلاق</button><button type="button" class="button secondary" :aria-pressed="step.action === 'cancel'" @click="step.action = 'cancel'">إلغاء السجل</button></div>
@@ -88,6 +88,6 @@ function advance() {
         <label v-if="step.action === 'cancel'">السبب<textarea v-model="step.reason" rows="2" required minlength="10" maxlength="2000" /><small>عشرة أحرف على الأقل.</small></label>
         <div v-if="step.action" class="button-row"><button class="button primary" :disabled="busy">{{ busy ? 'جارٍ الحفظ…' : 'حفظ' }}</button></div>
       </form>
-    </div>
+    </DetailSheet>
   </section>
 </template>

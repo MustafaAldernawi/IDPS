@@ -19,6 +19,7 @@
     "check": "npm run lint && npm run test:run && npm run build"
   },
   "dependencies": {
+    "@fontsource/tajawal": "^6.0.0",
     "pinia": "^4.0.3",
     "vue": "^3.5.42",
     "vue-router": "^5.3.1"
