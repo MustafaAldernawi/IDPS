@@ -45,6 +45,13 @@ Both use approved monthly records of one unit. A missing month makes the total u
 
 Yield% = product / feed for the same months. For the Zawiya asphalt unit, feed minus recorded products equals the loss the decks report; it is shown and never forced to zero.
 
+## 3b. Berth occupancy
+
+- `Occupancy% = 100 × time from berthing to departure / period time`. Waiting before berthing is excluded.
+- Weather, emergency maintenance and planned maintenance count only outside occupied time. The rest is free time.
+- A running month is measured up to now. A berth with no records has no value, not 0%.
+- The 2020 deck prints these figures without a definition; marine operations should confirm this one.
+
 ## 4. Reconciliation framework
 
 For each scope/period:

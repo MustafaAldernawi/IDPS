@@ -16,7 +16,7 @@ const visibleFields = computed(() => props.fields.filter(shown))
 /** Blends name the tank each component came from; plan targets have no tank. */
 const blending = props.fields.some(f => f.key === 'components')
 const componentTanks = computed(() => (catalogs.value.tanks ?? []).filter(row => row.content_kind === 'product'))
-const optionsOf = (f: Field) => (f.catalog ? catalogs.value[f.catalog] ?? [] : []).filter(row => (!f.only || row[f.only[0]] === f.only[1]) && (!f.match || !values[f.match] || row[f.match] === values[f.match]))
+const optionsOf = (f: Field) => (f.catalog ? catalogs.value[f.catalog] ?? [] : []).filter(row => (!f.only || String(row[f.only[0]]) === f.only[1]) && (!f.match || !values[f.match] || row[f.match] === values[f.match]))
 const components = reactive([{ product_id: '', quantity: '', unit_code: 't', tank_id: '' }])
 const originalTimes: Record<string, { input: string; iso: string }> = {}
 if (props.initial) {

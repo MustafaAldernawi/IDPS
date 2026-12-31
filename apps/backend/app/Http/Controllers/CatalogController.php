@@ -11,7 +11,7 @@ use Illuminate\Validation\Rule;
 
 class CatalogController extends Controller
 {
-    private const TABLES = ['facilities' => 'facilities', 'units' => 'refinery_units', 'products' => 'product_catalog', 'crudes' => 'crude_catalog', 'measurement-units' => 'measurement_units', 'tanks' => 'tanks'];
+    private const TABLES = ['facilities' => 'facilities', 'units' => 'refinery_units', 'products' => 'product_catalog', 'crudes' => 'crude_catalog', 'measurement-units' => 'measurement_units', 'tanks' => 'tanks', 'berths' => 'berths'];
 
     private const TANK_RULES = [
         'facility_id' => 'uuid|exists:facilities,id',
@@ -36,7 +36,7 @@ class CatalogController extends Controller
         $unitIds = $unitScopes->pluck('unit_id')->all();
         $facilityIds = array_values(array_unique(array_merge($facilityScopes, $unitScopes->pluck('unit_facility_id')->all())));
         $query = DB::table($table);
-        if (! $global && $catalog === 'tanks') {
+        if (! $global && in_array($catalog, ['tanks', 'berths'], true)) {
             $query->whereIn('facility_id', $facilityScopes);
         }
         if (! $global && $catalog === 'facilities') {
@@ -57,7 +57,7 @@ class CatalogController extends Controller
             $rules += ['dimension' => 'required|in:mass,volume,energy,time,ratio,quality', 'display_symbol' => 'required|string|max:32'];
         } else {
             $rules += ['name_ar' => 'required|string|max:255'];
-        }if ($catalog === 'units') {
+        }if (in_array($catalog, ['units', 'berths'], true)) {
             $rules['facility_id'] = 'required|uuid|exists:facilities,id';
         }if ($catalog === 'products') {
             $rules['stage'] = 'required|in:pending_review,intermediate_stream,final_product,blend_additive,fuel,byproduct,waste,other';
@@ -100,6 +100,9 @@ class CatalogController extends Controller
             ];
             if ($catalog === 'units') {
                 $rules['facility_id'] = 'sometimes|uuid|exists:facilities,id';
+            }
+            if ($catalog === 'berths') {
+                $rules += ['active' => 'sometimes|boolean', 'code' => ['sometimes', Rule::in([$existing->code])], 'facility_id' => ['sometimes', Rule::in([$existing->facility_id])]];
             }
             if ($catalog === 'tanks') {
                 $rules += $this->tankRules('sometimes') + ['code' => ['sometimes', Rule::in([$existing->code])]];

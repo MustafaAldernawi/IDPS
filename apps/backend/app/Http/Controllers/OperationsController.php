@@ -33,6 +33,7 @@ class OperationsController extends Controller
         'product-receipts' => ['product_receipts', 'movement.write', 'movement.approve'],
         'quality-releases' => ['quality_releases', 'quality.write', 'quality.approve'],
         'product-shipments' => ['product_shipments', 'distribution.write', 'distribution.approve'],
+        'crude-shipments' => ['crude_shipments', 'distribution.write', 'distribution.approve'],
         'utility-outputs' => ['utility_outputs', 'production.write', 'production.approve'],
         'unit-operations' => ['unit_operations', 'production.write', 'production.approve'],
         'unit-feed-targets' => ['unit_feed_targets', 'planning.write', 'planning.approve'],

@@ -16,6 +16,7 @@ import MonitoringView from './components/MonitoringView.vue'
 import AlertsView from './components/AlertsView.vue'
 import ChemicalVarianceView from './components/ChemicalVarianceView.vue'
 import TankBalances from './components/TankBalances.vue'
+import BerthOccupancy from './components/BerthOccupancy.vue'
 import PendingWork from './components/PendingWork.vue'
 import UnitPerformance from './components/UnitPerformance.vue'
 import VesselCalls from './components/VesselCalls.vue'
@@ -34,6 +35,7 @@ const navigation = [
   ...resources,
   { key: 'unit-performance', title: 'مؤشرات التشغيل', subtitle: 'معامل الخدمة والإنتاجية ومنتجات كل وحدة', group: 'العمليات والتخطيط', icon: '⌁' },
   { key: 'vessels', title: 'رحلات السفن', subtitle: 'مواعيد السفن وحالة الشحن والتفريغ', group: 'التوزيع والعمليات البحرية', icon: '⚓' },
+  { key: 'berths', title: 'إشغال المراسي', subtitle: 'نسبة إشغال كل مرسى وأسباب عدم الشغل', group: 'التوزيع والعمليات البحرية', icon: '▤' },
   { key: 'engineering', title: 'المؤشرات والتحليل', subtitle: 'الفعلي والمستهدف والطاقة والفواقد ضمن نطاق معتمد', group: 'هندسة العمليات', icon: '⌁' },
   { key: 'imports', title: 'تكامل البيانات', subtitle: 'مصادر محفوظة وفحوص جودة واعتماد قابل للتتبع', group: 'البيانات والحوكمة', icon: '↥' },
   { key: 'transcriptions', title: 'نسخ التقارير الممسوحة', subtitle: 'نسخ بشري من صفحات موثقة ومراجعة مستقلة', group: 'البيانات والحوكمة', icon: '▤' },
@@ -61,7 +63,8 @@ permissionMap['tank-balances'] = ['movement.read']
 permissionMap['movement-summary'] = ['movement.read', 'distribution.read', 'production.read']
 permissionMap.releases = ['quality.read', 'quality.write', 'quality.approve', 'distribution.read', 'distribution.write']
 permissionMap.shipments = ['distribution.read', 'distribution.write', 'distribution.approve']
-permissionMap.vessels = ['marine.read', 'marine.write']
+permissionMap['crude-shipments'] = permissionMap.shipments
+permissionMap.vessels = permissionMap.berths = ['marine.read', 'marine.write']
 permissionMap.utilities = ['production.write', 'production.approve', 'engineering.read']
 permissionMap['unit-performance'] = ['engineering.read']
 permissionMap['unit-operations'] = ['production.write', 'production.approve', 'engineering.read']
@@ -156,6 +159,7 @@ function navigate(key: string) { openPage(key); changingPassword.value = false; 
         <PendingWork v-else-if="active === 'pending'" :api="api" :title-of="titleOf" @open="openWork" @loaded="pendingTotal = $event" />
         <UnitPerformance v-else-if="active === 'unit-performance'" :api="api" />
         <MovementSummary v-else-if="active === 'movement-summary'" :api="api" />
+        <BerthOccupancy v-else-if="active === 'berths'" :api="api" />
         <VesselCalls v-else-if="active === 'vessels'" :api="api" />
         <ResourceView v-else-if="resource" :resource="resource" :initial-status="openStatus" :api="api" />
       </main><footer class="workspace-footer"><span>IDPS — Integrated Data and Production System</span><span>مصفاة الزاوية · Africa/Tripoli</span></footer>

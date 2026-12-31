@@ -15,18 +15,19 @@ const fields: Field[] = [
   { key: 'vessel_name', label: 'اسم السفينة', required: true },
   { key: 'purpose', label: 'نوع العملية', required: true, options: vesselPurposes },
   { key: 'expected_at', label: 'موعد الوصول المتوقع', type: 'datetime-local', required: true },
-  { key: 'berth', label: 'المرسى' },
+  { key: 'berth_id', label: 'المرسى المتوقع', catalog: 'berths', match: 'facility_id', only: ['active', '1'] },
   { key: 'source_reference', label: 'رقم المستند', required: true },
   { key: 'notes', label: 'ملاحظات', type: 'textarea' },
 ]
 const steps: Record<string, [string, string][]> = {
   scheduled: [['arrive', 'تسجيل الوصول'], ['reschedule', 'تغيير الموعد'], ['cancel', 'إلغاء الرحلة']],
-  arrived: [['start', 'بدء الشحن أو التفريغ']],
+  arrived: [['berth', 'تسجيل الرسو']],
+  berthed: [['start', 'بدء الشحن أو التفريغ']],
   operating: [['depart', 'تسجيل المغادرة']],
 }
 const rows = ref<Row[]>([]), selected = ref<Row | null>(null), total = ref(0), page = ref(1), lastPage = ref(1)
 const status = ref(''), creating = ref(false), busy = ref(false), loading = ref(false), error = ref(''), success = ref('')
-const errors = ref<Record<string, string[]>>({}), step = reactive({ action: '', at: '', reason: '' })
+const errors = ref<Record<string, string[]>>({}), step = reactive({ action: '', at: '', reason: '', berth: '' }), berths = ref<Row[]>([])
 const needsReason = computed(() => ['reschedule', 'cancel'].includes(step.action))
 const message = (e: unknown, fallback: string) => e instanceof ApiError ? Object.values(e.fields)[0]?.[0] ?? e.message : fallback
 let requestNumber = 0
@@ -41,7 +42,12 @@ async function load() {
   finally { if (number === requestNumber) loading.value = false }
 }
 void load()
-function open(row: Row) { selected.value = row; creating.value = false; error.value = ''; success.value = ''; Object.assign(step, { action: '', at: '', reason: '' }) }
+function open(row: Row) { selected.value = row; creating.value = false; error.value = ''; success.value = ''; Object.assign(step, { action: '', at: '', reason: '', berth: String(row.berth_id ?? '') }) }
+async function choose(action: string) {
+  step.action = action
+  if (action !== 'berth' || berths.value.length) return
+  try { berths.value = rowsOf(await props.api('/catalogs/berths')) } catch (e) { error.value = message(e, 'تعذر تحميل المراسي.') }
+}
 async function save(value: Row) {
   busy.value = true; error.value = ''; errors.value = {}
   try { await props.api('/vessel-calls', { method: 'POST', body: value }); creating.value = false; success.value = 'سُجّلت الرحلة في الجدول.'; await load() }
@@ -52,7 +58,7 @@ async function advance() {
   if (!selected.value) return
   busy.value = true; error.value = ''
   try {
-    await props.api(`/vessel-calls/${selected.value.id}/${step.action}`, { method: 'POST', body: { lock_version: selected.value.lock_version, reason: step.reason || null, ...(step.action === 'cancel' ? {} : { at: new Date(step.at).toISOString() }) } })
+    await props.api(`/vessel-calls/${selected.value.id}/${step.action}`, { method: 'POST', body: { lock_version: selected.value.lock_version, reason: step.reason || null, ...(step.action === 'cancel' ? {} : { at: new Date(step.at).toISOString() }), ...(step.action === 'berth' ? { berth_id: step.berth } : {}) } })
     selected.value = null; success.value = 'حُفظت حالة الرحلة.'; await load()
   } catch (e) { error.value = message(e, 'تعذر تحديث الرحلة.') }
   finally { busy.value = false }
@@ -61,7 +67,7 @@ async function advance() {
 <template>
   <section>
     <div class="section-toolbar">
-      <div class="inline-filters"><label>الحالة<select v-model="status" @change="page = 1; load()"><option value="">كل الحالات</option><option v-for="value in ['scheduled', 'arrived', 'operating', 'departed', 'cancelled']" :key="value" :value="value">{{ display(value) }}</option></select></label></div>
+      <div class="inline-filters"><label>الحالة<select v-model="status" @change="page = 1; load()"><option value="">كل الحالات</option><option v-for="value in ['scheduled', 'arrived', 'berthed', 'operating', 'departed', 'cancelled']" :key="value" :value="value">{{ display(value) }}</option></select></label></div>
       <button v-if="mayWrite" class="button primary" @click="creating = !creating; selected = null">{{ creating ? 'إغلاق النموذج' : '+ إضافة رحلة' }}</button>
     </div>
     <p v-if="error" role="alert" class="notice danger">{{ error }}</p><p v-if="success" role="status" class="notice positive">{{ success }}</p>
@@ -70,20 +76,22 @@ async function advance() {
       <div class="panel-title"><h2>جدول السفن</h2><div class="panel-actions"><span class="muted">{{ display(total) }} رحلة</span><button class="text-button" :disabled="loading" @click="load">↻ تحديث</button></div></div>
       <div v-if="loading && !rows.length" role="status" class="empty-state"><span class="spinner" /> جارٍ تحميل الرحلات…</div>
       <div v-else-if="!rows.length" class="empty-state"><h3>لا توجد رحلات</h3><p>تظهر هنا السفن المتوقعة والراسية والمغادرة.</p></div>
-      <DataTable v-else :rows="rows" :columns="['vessel_name', 'purpose', 'berth', 'expected_at', 'arrived_at', 'departed_at', 'status']" selectable @select="open" />
+      <DataTable v-else :rows="rows" :columns="['vessel_name', 'purpose', 'berth_name', 'expected_at', 'berthed_at', 'departed_at', 'status']" selectable @select="open" />
       <div v-if="lastPage > 1" class="pagination"><button class="button secondary" :disabled="page <= 1 || loading" @click="page--; load()">السابق</button><span>الصفحة {{ page }} من {{ lastPage }}</span><button class="button secondary" :disabled="page >= lastPage || loading" @click="page++; load()">التالي</button></div>
     </div>
     <div v-if="selected" class="panel detail-panel">
       <div class="panel-title"><h2>{{ selected.vessel_name }}</h2><button class="text-button" @click="selected = null">إغلاق ×</button></div>
       <dl class="detail-grid">
         <div><dt>الموعد المتوقع</dt><dd>{{ localTime(selected.expected_at) }}</dd></div><div><dt>الوصول</dt><dd>{{ localTime(selected.arrived_at) }}</dd></div>
+        <div><dt>المرسى</dt><dd>{{ display(selected.berth_name) }}</dd></div><div><dt>الرسو</dt><dd>{{ localTime(selected.berthed_at) }}</dd></div>
         <div><dt>بدء العملية</dt><dd>{{ localTime(selected.operation_started_at) }}</dd></div><div><dt>المغادرة</dt><dd>{{ localTime(selected.departed_at) }}</dd></div>
         <div><dt>رقم المستند</dt><dd>{{ display(selected.source_reference) }}</dd></div><div><dt>ملاحظات</dt><dd>{{ display(selected.notes) }}</dd></div>
       </dl>
       <form v-if="mayWrite && steps[String(selected.status)]" class="review-actions" @submit.prevent="advance">
-        <div class="button-row"><button v-for="[action, title] in steps[String(selected.status)]" :key="action" type="button" class="button secondary" :aria-pressed="step.action === action" @click="step.action = action">{{ title }}</button></div>
+        <div class="button-row"><button v-for="[action, title] in steps[String(selected.status)]" :key="action" type="button" class="button secondary" :aria-pressed="step.action === action" @click="choose(action)">{{ title }}</button></div>
         <template v-if="step.action">
           <label v-if="step.action !== 'cancel'">{{ step.action === 'reschedule' ? 'الموعد الجديد' : 'الوقت الفعلي' }}<input v-model="step.at" type="datetime-local" required /></label>
+          <label v-if="step.action === 'berth'">المرسى<select v-model="step.berth" required><option value="">اختر المرسى</option><option v-for="berth in berths.filter(item => item.active && item.facility_id === selected?.facility_id)" :key="String(berth.id)" :value="String(berth.id)">{{ berth.name_ar }}</option></select></label>
           <label v-if="needsReason">السبب<textarea v-model="step.reason" rows="2" required minlength="10" maxlength="2000" /><small>عشرة أحرف على الأقل.</small></label>
           <div class="button-row"><button class="button primary" :disabled="busy">{{ busy ? 'جارٍ الحفظ…' : 'حفظ' }}</button></div>
         </template>

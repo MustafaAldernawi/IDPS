@@ -13,7 +13,7 @@ class TankMovement
 
     public const TABLES = [
         'crude-receipts' => 'crude_receipts', 'tank-transfers' => 'tank_transfers', 'tank-measurements' => 'tank_measurements',
-        'product-receipts' => 'product_receipts', 'quality-releases' => 'quality_releases', 'product-shipments' => 'product_shipments',
+        'product-receipts' => 'product_receipts', 'quality-releases' => 'quality_releases', 'product-shipments' => 'product_shipments', 'crude-shipments' => 'crude_shipments',
     ];
 
     private const QUANTITY = 'regex:/^\d{1,14}(\.\d{1,6})?$/';
@@ -25,7 +25,7 @@ class TankMovement
 
         return [
             'facility_id' => 'required|uuid|exists:facilities,id',
-            'tank_id' => 'required|uuid|exists:tanks,id',
+            'tank_id' => $resource === 'crude-shipments' ? 'nullable|required_if:origin_kind,tank|prohibited_unless:origin_kind,tank|uuid|exists:tanks,id' : 'required|uuid|exists:tanks,id',
             'occurred_at' => 'required|date|before_or_equal:now',
             'quantity' => $resource === 'tank-measurements' ? ['required', self::QUANTITY] : ['required', self::QUANTITY, 'numeric', 'gt:0'],
             'source_reference' => 'required|string|max:500',
@@ -65,6 +65,15 @@ class TankMovement
                 'transport_mode' => 'required|in:sea,pipeline,road',
                 'vessel_call_id' => $vessel,
             ],
+            'crude-shipments' => [
+                'origin_kind' => 'required|in:tank,depot',
+                'depot_name' => 'nullable|required_if:origin_kind,depot|prohibited_unless:origin_kind,depot|string|max:255',
+                'crude_id' => 'required|uuid|exists:crude_catalog,id',
+                'owner_name' => 'required|string|max:255',
+                'destination_name' => 'required|string|max:255',
+                'quantity_bbl' => ['nullable', self::QUANTITY, 'numeric', 'gt:0'],
+                'vessel_call_id' => 'nullable|uuid|exists:vessel_calls,id',
+            ],
             default => [],
         };
     }
@@ -78,9 +87,11 @@ class TankMovement
      */
     public static function prepare(string $resource, array $data): array
     {
+        $data['tank_id'] ??= null;
         $tanks = self::tanks([$data['tank_id'], $data['to_tank_id'] ?? null], $data['facility_id']);
-        $tank = $tanks[$data['tank_id']];
-        if ($resource === 'crude-receipts') {
+        // Crude exported straight from the depot never enters a refinery tank and is reported in tonnes.
+        $tank = $data['tank_id'] === null ? (object) ['crude_id' => $data['crude_id'], 'unit_code' => 't'] : $tanks[$data['tank_id']];
+        if (in_array($resource, ['crude-receipts', 'crude-shipments'], true)) {
             abort_unless($data['crude_id'] === $tank->crude_id, 422, 'نوع الخام لا يطابق الخام المخصص لهذا الخزان.');
         } elseif ($resource === 'product-receipts') {
             abort_unless($data['product_id'] === $tank->product_id, 422, 'المنتج لا يطابق محتوى هذا الخزان.');
@@ -104,13 +115,19 @@ class TankMovement
             abort_unless($data['transport_mode'] === 'sea', 422, 'التصدير يكون عبر البحر.');
         }
         if (! empty($data['vessel_call_id'])) {
-            $purpose = ['crude-receipts' => 'discharge_crude', 'product-receipts' => 'discharge_material', 'product-shipments' => 'load_product'][$resource];
+            $purpose = ['crude-receipts' => 'discharge_crude', 'product-receipts' => 'discharge_material', 'product-shipments' => 'load_product', 'crude-shipments' => 'load_crude'][$resource];
             $call = DB::table('vessel_calls')->where('id', $data['vessel_call_id'])->first();
             abort_unless($call->facility_id === $data['facility_id'] && $call->purpose === $purpose, 422, 'رحلة السفينة لا تطابق المرفق أو نوع العملية.');
-            abort_unless(in_array($call->status, ['arrived', 'operating', 'departed'], true), 422, 'لم يُسجّل وصول السفينة بعد.');
+            abort_unless(in_array($call->status, ['arrived', 'berthed', 'operating', 'departed'], true), 422, 'لم يُسجّل وصول السفينة بعد.');
         }
         if ($resource === 'product-shipments') {
             abort_unless(DB::table('quality_releases')->where('id', $data['release_id'])->where('tank_id', $data['tank_id'])->where('status', 'approved')->exists(), 422, 'اختر إفراج جودة معتمدًا لنفس الخزان.');
+        }
+
+        if (! empty($data['quantity_bbl']) && $tank->unit_code === 't') {
+            // Any crude weighs between about 0.10 and 0.17 t per barrel; outside that the two numbers were mixed up.
+            $barrels = bcdiv($data['quantity_bbl'], $data['quantity'], 6);
+            abort_if(bccomp($barrels, '6', 6) < 0 || bccomp($barrels, '10', 6) > 0, 422, 'الكمية بالبرميل لا تتناسب مع الكمية بالطن. راجع الرقمين.');
         }
 
         return self::times($data['occurred_at']) + ['unit_code' => $tank->unit_code, 'available_at' => now('UTC')->format('Y-m-d H:i:s.u')] + $data;
@@ -167,6 +184,11 @@ class TankMovement
         if ($resource !== 'blend-batches' && ! isset(self::TABLES[$resource])) {
             return;
         }
+        if ($row->tank_id === null && $resource === 'crude-shipments') {
+            DB::table('facilities')->where('id', $row->facility_id)->lockForUpdate()->first(['id']);
+
+            return;
+        }
         $ids = [$row->tank_id, $row->to_tank_id ?? null];
         if ($resource === 'blend-batches') {
             $ids = [...$ids, ...DB::table('blend_components')->where('blend_batch_id', $row->id)->lockForUpdate()->pluck('tank_id')->all()];
@@ -180,6 +202,7 @@ class TankMovement
         $columns = match ($table) {
             'tank_transfers' => ['to_tank_id', 'destination_unit_id', 'utility_name'],
             'tank_measurements' => [],
+            'crude_shipments' => ['source_reference', 'crude_id'],
             default => ['source_reference'],
         };
         $query = DB::table($table)->where('status', 'approved')->when($original, fn (Builder $q) => $q->where('id', '!=', $original->id));
@@ -187,7 +210,7 @@ class TankMovement
             $query->where($column, $row->{$column});
         }
         // A locking read sees approvals committed while this transaction waited; a plain read would not.
-        abort_if($query->lockForUpdate()->first(['id']) !== null, 409, 'يوجد سجل معتمد لنفس الخزان ونفس الوقت. صحّحه بمراجعة تصحيحية بدل اعتماد سجل ثانٍ.');
+        abort_if($query->lockForUpdate()->first(['id']) !== null, 409, 'يوجد سجل معتمد لنفس الوقت والمستند أو الخزان. صحّحه بمراجعة تصحيحية بدل اعتماد سجل ثانٍ.');
     }
 
     /**
@@ -204,6 +227,9 @@ class TankMovement
                 'unit' => $name('refinery_units', $record['destination_unit_id']),
                 default => $record['utility_name'],
             };
+        }
+        if (isset($record['origin_kind'])) {
+            $record['origin_name'] = $record['tank_name'] ?? $record['depot_name'];
         }
         if (isset($record['source_kind'])) {
             $record['source_name'] = $record['source_kind'] === 'production' ? $name('refinery_units', $record['source_unit_id']) : $record['supplier_name'];

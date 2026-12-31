@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
  */
 class TankLedger
 {
-    private const RECORDS = ['crude_receipts', 'product_receipts', 'tank_transfers', 'tank_measurements', 'product_shipments'];
+    private const RECORDS = ['crude_receipts', 'product_receipts', 'tank_transfers', 'tank_measurements', 'product_shipments', 'crude_shipments'];
 
     public function balances(Request $request): JsonResponse
     {
@@ -50,6 +50,7 @@ class TankLedger
                 ->groupBy('p.name_ar', 's.destination_kind', 's.region', 's.transport_mode', 's.unit_code')
                 ->orderBy('p.name_ar')->orderBy('s.destination_kind')
                 ->selectRaw('p.name_ar AS product_name, s.destination_kind, s.region, s.transport_mode, s.unit_code, SUM(s.quantity) AS quantity, COUNT(*) AS shipment_count')->get(),
+            'crude_exports' => $distribution === [] ? null : $this->crudeExports($distribution, $period),
             'releases' => $distribution === [] ? null : self::within(DB::table('quality_releases as r')->join('product_catalog as p', 'p.id', '=', 'r.product_id')->join('tanks as t', 't.id', '=', 'r.tank_id'), 'r.facility_id', $distribution)
                 ->where('r.status', 'approved')->orderByDesc('r.occurred_at')->get(['r.id', 'r.source_reference', 'r.quantity', 'r.unit_code', 'p.name_ar as product_name', 't.name_ar as tank_name'])
                 ->map(fn (object $row) => (array) $row + ['remaining_quantity' => QualityRelease::remaining($row)])
@@ -113,7 +114,7 @@ class TankLedger
     {
         $sum = fn (array $queries, string $time, string $quantity): string => array_reduce($queries, fn (string $total, Builder $query) => bcadd($total, (string) ($query->where($time, '>', $from)->where($time, '<=', $to)->sum($quantity) ?: '0'), 6), '0');
         $components = DB::table('blend_components as c')->join('blend_batches as b', 'b.id', '=', 'c.blend_batch_id')->where('c.tank_id', $tankId)->where('b.status', 'approved');
-        $outgoing = array_map(fn (string $table) => DB::table($table)->where('tank_id', $tankId)->where('status', 'approved'), ['tank_transfers', 'product_shipments']);
+        $outgoing = array_map(fn (string $table) => DB::table($table)->where('tank_id', $tankId)->where('status', 'approved'), ['tank_transfers', 'product_shipments', 'crude_shipments']);
 
         return [$sum(self::inflows($tankId), 'occurred_at', 'quantity'), bcadd($sum($outgoing, 'occurred_at', 'quantity'), $sum([$components], 'b.occurred_at', 'c.quantity'), 6)];
     }
@@ -172,6 +173,21 @@ class TankLedger
         }
 
         return $result;
+    }
+
+    /**
+     * Barrels are the reported figure, never converted from tonnes, so a total needs every shipment to have one.
+     *
+     * @param  list<string>|null  $facilities
+     * @return list<array<string, mixed>>
+     */
+    private function crudeExports(?array $facilities, string $period): array
+    {
+        return self::within(DB::table('crude_shipments as s')->join('crude_catalog as c', 'c.id', '=', 's.crude_id'), 's.facility_id', $facilities)
+            ->where('s.status', 'approved')->where('s.period_month', $period)
+            ->groupBy('c.name_ar', 's.origin_kind', 's.unit_code')->orderBy('c.name_ar')->orderBy('s.origin_kind')
+            ->selectRaw('c.name_ar AS crude_name, s.origin_kind, s.unit_code, SUM(s.quantity) AS quantity, CASE WHEN COUNT(s.quantity_bbl) = COUNT(*) THEN SUM(s.quantity_bbl) END AS quantity_bbl, COUNT(*) AS shipment_count')->get()
+            ->map(fn (object $row) => ['id' => $row->crude_name.'|'.$row->origin_kind.'|'.$row->unit_code] + (array) $row)->all();
     }
 
     /**

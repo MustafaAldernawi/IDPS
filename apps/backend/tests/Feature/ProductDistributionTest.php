@@ -226,16 +226,18 @@ class ProductDistributionTest extends TestCase
         [$tank, $release] = $this->released();
         $export = $this->shipment($tank, $release, '10', ['destination_kind' => 'export', 'region' => null, 'transport_mode' => 'sea', 'vessel_call_id' => $call]);
         $this->create('product-shipments', $export)->assertUnprocessable();
-        $step = fn (string $action, int $version, ?string $at): TestResponse => $this->actingAs($this->operator)->postJson("/api/v1/vessel-calls/$call/$action", array_filter(['lock_version' => $version, 'at' => $at, 'reason' => 'سبب تجريبي كافٍ']));
+        $step = fn (string $action, int $version, ?string $at): TestResponse => $this->actingAs($this->operator)->postJson("/api/v1/vessel-calls/$call/$action", array_filter(['lock_version' => $version, 'at' => $at, 'reason' => 'سبب تجريبي كافٍ', 'berth_id' => $action === 'berth' ? DB::table('berths')->value('id') : null]));
         $step('depart', 1, '2026-03-13T02:00:00Z')->assertConflict();
         $step('arrive', 1, '2026-03-13T02:00:00Z')->assertOk()->assertJsonPath('data.status', 'arrived');
         $step('start', 1, '2026-03-13T03:00:00Z')->assertConflict();
-        $step('start', 2, '2026-03-13T01:00:00Z')->assertUnprocessable();
-        $step('start', 2, '2026-03-13T03:00:00Z')->assertOk();
+        $step('start', 2, '2026-03-13T03:00:00Z')->assertConflict();
+        $step('berth', 2, '2026-03-13T01:00:00Z')->assertUnprocessable();
+        $step('berth', 2, '2026-03-13T02:30:00Z')->assertOk();
+        $step('start', 3, '2026-03-13T03:00:00Z')->assertOk();
         $this->approved('product-shipments', $export);
-        $step('cancel', 3, null)->assertConflict();
+        $step('cancel', 4, null)->assertConflict();
         $this->create('product-receipts', ['tank_id' => $tank, 'product_id' => $this->products['BLEND'], 'quantity' => '1', 'occurred_at' => '2026-03-13T04:00:00Z', 'source_kind' => 'import', 'supplier_name' => 'x', 'transport_mode' => 'sea', 'vessel_call_id' => $call])->assertUnprocessable();
-        $this->actingAs($this->actor(['marine.write'], $this->otherFacility()))->postJson("/api/v1/vessel-calls/$call/depart", ['lock_version' => 3, 'at' => '2026-03-13T05:00:00Z'])->assertForbidden();
+        $this->actingAs($this->actor(['marine.write'], $this->otherFacility()))->postJson("/api/v1/vessel-calls/$call/depart", ['lock_version' => 4, 'at' => '2026-03-13T05:00:00Z'])->assertForbidden();
         $this->actingAs($this->actor(['marine.read'], $this->otherFacility()))->getJson('/api/v1/vessel-calls')->assertOk()->assertJsonCount(0, 'data');
         $this->actingAs($this->actor(['catalogs.read']))->getJson('/api/v1/vessel-calls')->assertForbidden();
     }

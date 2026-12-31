@@ -62,7 +62,7 @@ describe('product distribution', () => {
     const calls: [string, unknown][] = []
     const vesselApi = (async (path: string, options?: { body?: unknown }) => {
       if (options) calls.push([path, options.body])
-      return { data: [{ id: 'v1', vessel_name: 'سفينة', purpose: 'load_product', status: 'arrived', lock_version: 2 }], meta: { total: 1 } }
+      return { data: [{ id: 'v1', vessel_name: 'سفينة', purpose: 'load_product', status: 'berthed', lock_version: 2 }], meta: { total: 1 } }
     }) as Api
     const wrapper = mount(VesselCalls, { props: { api: vesselApi }, global: { provide: { permissions: ref(['marine.write']) } } })
     await flushPromises()

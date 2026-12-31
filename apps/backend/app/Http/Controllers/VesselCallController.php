@@ -14,34 +14,32 @@ use Illuminate\Support\Str;
 class VesselCallController extends Controller
 {
     /** Each step, the status it needs and the time it records. */
-    private const STEPS = ['arrive' => ['scheduled', 'arrived', 'arrived_at'], 'start' => ['arrived', 'operating', 'operation_started_at'], 'depart' => ['operating', 'departed', 'departed_at']];
+    private const STEPS = ['arrive' => ['scheduled', 'arrived', 'arrived_at'], 'berth' => ['arrived', 'berthed', 'berthed_at'], 'start' => ['berthed', 'operating', 'operation_started_at'], 'depart' => ['operating', 'departed', 'departed_at']];
 
     public function index(Request $request): JsonResponse
     {
-        $data = $request->validate(['status' => 'nullable|in:scheduled,arrived,operating,departed,cancelled', 'purpose' => 'nullable|in:discharge_crude,load_crude,discharge_material,load_product', 'per_page' => 'nullable|integer|between:1,100']);
-        $rows = DB::table('vessel_calls')->where(function (Builder $query) use ($request): void {
-            foreach (['marine.read', 'marine.write', 'movement.write', 'distribution.write'] as $permission) {
-                $query->orWhereExists(fn (Builder $scope) => $this->scope($scope, $request, $permission)->where(fn (Builder $q) => $q->whereNull('ur.facility_id')->orWhereColumn('ur.facility_id', 'vessel_calls.facility_id')));
-            }
-        });
-        abort_unless(Governance::holdsAny($request->user()->id, ['marine.read', 'marine.write', 'movement.write', 'distribution.write']), 403);
+        $data = $request->validate(['status' => 'nullable|in:scheduled,arrived,berthed,operating,departed,cancelled', 'purpose' => 'nullable|in:discharge_crude,load_crude,discharge_material,load_product', 'per_page' => 'nullable|integer|between:1,100']);
+        $readers = ['marine.read', 'marine.write', 'movement.write', 'distribution.write'];
+        abort_unless(Governance::holdsAny($request->user()->id, $readers), 403);
+        $rows = self::visible(DB::table('vessel_calls'), $request, $readers)->leftJoin('berths as b', 'b.id', '=', 'vessel_calls.berth_id')->select('vessel_calls.*', 'b.name_ar as berth_name');
         foreach (['status', 'purpose'] as $filter) {
-            $rows->when($data[$filter] ?? null, fn (Builder $q, string $value) => $q->where($filter, $value));
+            $rows->when($data[$filter] ?? null, fn (Builder $q, string $value) => $q->where('vessel_calls.'.$filter, $value));
         }
-        $result = $rows->orderByDesc('expected_at')->orderByDesc('id')->paginate((int) ($data['per_page'] ?? 25));
+        $result = $rows->orderByDesc('vessel_calls.expected_at')->orderByDesc('vessel_calls.id')->paginate((int) ($data['per_page'] ?? 25));
 
-        return response()->json(['data' => array_map(fn (object $row) => (array) $row + ['label' => $row->vessel_name.' · '.substr($row->expected_at, 0, 10)], $result->items()), 'meta' => ['total' => $result->total(), 'current_page' => $result->currentPage(), 'last_page' => $result->lastPage()]]);
+        return response()->json(['data' => array_map(fn (object $row) => ['berth_name' => $row->berth_name ?? $row->berth] + (array) $row + ['label' => $row->vessel_name.' · '.substr($row->expected_at, 0, 10)], $result->items()), 'meta' => ['total' => $result->total(), 'current_page' => $result->currentPage(), 'last_page' => $result->lastPage()]]);
     }
 
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
             'facility_id' => 'required|uuid|exists:facilities,id', 'vessel_name' => 'required|string|max:255', 'purpose' => 'required|in:discharge_crude,load_crude,discharge_material,load_product',
-            'berth' => 'nullable|string|max:64', 'expected_at' => 'required|date', 'source_reference' => 'required|string|max:500', 'notes' => 'nullable|string|max:2000',
+            'berth_id' => 'nullable|uuid|exists:berths,id', 'expected_at' => 'required|date', 'source_reference' => 'required|string|max:500', 'notes' => 'nullable|string|max:2000',
         ]);
-        $this->authorizeFacility($request, $data['facility_id']);
+        self::authorizeFacility($request, $data['facility_id']);
+        self::berth($data['berth_id'] ?? null, $data['facility_id']);
         $now = now('UTC')->format('Y-m-d H:i:s.u');
-        $row = ['id' => (string) Str::uuid(), 'expected_at' => $this->utc($data['expected_at']), 'status' => 'scheduled', 'lock_version' => 1, 'created_by' => $request->user()->id, 'created_at' => $now, 'updated_at' => $now] + $data;
+        $row = ['id' => (string) Str::uuid(), 'expected_at' => self::utc($data['expected_at']), 'status' => 'scheduled', 'lock_version' => 1, 'created_by' => $request->user()->id, 'created_at' => $now, 'updated_at' => $now] + $data;
         DB::transaction(function () use ($request, $row): void {
             DB::table('vessel_calls')->insert($row);
             Governance::audit($request, 'create', 'vessel-calls', $row['id'], null, $row);
@@ -57,10 +55,11 @@ class VesselCallController extends Controller
         return DB::transaction(function () use ($request, $id, $action): JsonResponse {
             $row = DB::table('vessel_calls')->where('id', $id)->lockForUpdate()->first();
             abort_unless($row, 404);
-            $this->authorizeFacility($request, $row->facility_id);
+            self::authorizeFacility($request, $row->facility_id);
             $data = $request->validate([
                 'lock_version' => 'required|integer',
                 'at' => $action === 'cancel' ? 'prohibited' : ($action === 'reschedule' ? 'required|date' : 'required|date|before_or_equal:now'),
+                'berth_id' => $action === 'berth' ? 'required|uuid|exists:berths,id' : 'prohibited',
                 'reason' => in_array($action, ['reschedule', 'cancel'], true) ? 'required|string|min:10|max:2000' : 'nullable|string|max:2000',
             ]);
             abort_unless((int) $data['lock_version'] === $row->lock_version, 409, 'تغيّرت الرحلة. حدّث الصفحة ثم أعد المحاولة.');
@@ -68,9 +67,17 @@ class VesselCallController extends Controller
             abort_unless($row->status === $needed, 409, 'الإجراء لا يناسب حالة الرحلة الحالية.');
             $changes = ['status' => $status, 'lock_version' => $row->lock_version + 1, 'updated_at' => now('UTC')->format('Y-m-d H:i:s.u')];
             if ($column !== null) {
-                $changes[$column] = $this->utc($data['at']);
-                $previous = ['start' => $row->arrived_at, 'depart' => $row->operation_started_at][$action] ?? null;
+                $changes[$column] = self::utc($data['at']);
+                $previous = ['berth' => $row->arrived_at, 'start' => $row->berthed_at, 'depart' => $row->operation_started_at][$action] ?? null;
                 abort_if($previous !== null && $changes[$column] < $previous, 422, 'الوقت أسبق من الخطوة السابقة.');
+            }
+            if ($action === 'berth') {
+                $changes['berth_id'] = $data['berth_id'];
+                self::berth($data['berth_id'], $row->facility_id);
+                self::ensureBerthFree($data['berth_id'], $id, $changes['berthed_at'], $changes['berthed_at']);
+            } elseif ($action === 'depart' && $row->berthed_at !== null) {
+                self::berth($row->berth_id, $row->facility_id, false);
+                self::ensureBerthFree($row->berth_id, $id, $row->berthed_at, $changes['departed_at']);
             }
             DB::table('vessel_calls')->where('id', $id)->update($changes);
             $after = array_merge((array) $row, $changes);
@@ -80,18 +87,51 @@ class VesselCallController extends Controller
         });
     }
 
-    private function scope(Builder $query, Request $request, string $permission): Builder
+    /** The berth row stays locked, so two vessels cannot take the same berth at once. */
+    private static function berth(?string $id, string $facilityId, bool $needsActive = true): void
+    {
+        if ($id === null) {
+            return;
+        }
+        $berth = DB::table('berths')->where('id', $id)->lockForUpdate()->first();
+        abort_unless($berth->facility_id === $facilityId && ($berth->active || ! $needsActive), 422, 'المرسى لا يتبع المرفق المختار أو معطّل.');
+    }
+
+    private static function ensureBerthFree(string $berthId, string $callId, string $from, string $until): void
+    {
+        $other = DB::table('vessel_calls')->where('berth_id', $berthId)->where('id', '!=', $callId)->whereNotNull('berthed_at')
+            ->where('berthed_at', $from === $until ? '<=' : '<', $until)->where(fn (Builder $q) => $q->whereNull('departed_at')->orWhere('departed_at', '>', $from))->lockForUpdate()->first(['vessel_name']);
+        abort_if($other !== null, 409, 'المرسى مشغول في هذا الوقت بسفينة أخرى: '.$other?->vessel_name);
+    }
+
+    /**
+     * Rows of the facilities where the user holds one of the permissions.
+     *
+     * @param  list<string>  $permissions
+     */
+    public static function visible(Builder $rows, Request $request, array $permissions): Builder
+    {
+        $table = $rows->from;
+
+        return $rows->where(function (Builder $query) use ($request, $permissions, $table): void {
+            foreach ($permissions as $permission) {
+                $query->orWhereExists(fn (Builder $scope) => self::scope($scope, $request, $permission)->where(fn (Builder $q) => $q->whereNull('ur.facility_id')->orWhereColumn('ur.facility_id', $table.'.facility_id')));
+            }
+        });
+    }
+
+    private static function scope(Builder $query, Request $request, string $permission): Builder
     {
         return $query->selectRaw('1')->from('user_roles as ur')->join('role_permissions as rp', 'rp.role_id', '=', 'ur.role_id')->join('permissions as p', 'p.id', '=', 'rp.permission_id')
             ->where('ur.user_id', $request->user()->id)->where('p.code', $permission)->whereNull('ur.unit_id');
     }
 
-    private function authorizeFacility(Request $request, string $facilityId): void
+    public static function authorizeFacility(Request $request, string $facilityId): void
     {
-        abort_unless($this->scope(DB::query(), $request, 'marine.write')->where(fn (Builder $q) => $q->whereNull('ur.facility_id')->orWhere('ur.facility_id', $facilityId))->exists(), 403, 'لا تملك صلاحية العمليات البحرية لهذا المرفق.');
+        abort_unless(self::scope(DB::query(), $request, 'marine.write')->where(fn (Builder $q) => $q->whereNull('ur.facility_id')->orWhere('ur.facility_id', $facilityId))->exists(), 403, 'لا تملك صلاحية العمليات البحرية لهذا المرفق.');
     }
 
-    private function utc(string $value): string
+    public static function utc(string $value): string
     {
         return CarbonImmutable::parse($value)->utc()->format('Y-m-d H:i:s.u');
     }

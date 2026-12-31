@@ -44,6 +44,9 @@ class DatabaseSeeder extends Seeder
             DB::table('product_catalog')->insertOrIgnore(['id' => (string) Str::uuid(), 'code' => $code, 'name_ar' => $name, 'stage' => 'other']);
         }
         DB::table('refinery_units')->insertOrIgnore(['id' => (string) Str::uuid(), 'facility_id' => DB::table('facilities')->where('code', 'ZAWIYA')->value('id'), 'code' => 'ASPHALT_ZAWIYA', 'name_ar' => 'وحدة أسفلت الزاوية']);
+        foreach ([1, 2, 3] as $number) {
+            DB::table('berths')->insertOrIgnore(['id' => (string) Str::uuid(), 'facility_id' => DB::table('facilities')->where('code', 'ZAWIYA')->value('id'), 'code' => 'BERTH_'.$number, 'name_ar' => 'المرسى رقم '.$number]);
+        }
         foreach (['SHARARA' => 'الشرارة', 'HAMADA' => 'الحمادة'] as $code => $name) {
             DB::table('crude_catalog')->insertOrIgnore(['id' => (string) Str::uuid(), 'code' => $code, 'name_ar' => $name]);
         }

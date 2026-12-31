@@ -22,6 +22,8 @@
 | Octane-improver target share | 2025 Jan–Aug deck, gasoline slide | Prints 9.89%; 39,840 of 437,145 t is 9.11%. Recalculate, keep the printed value as evidence |
 | Internal electricity generation | 2020 Jan–Aug deck | Steam generators 7,594 and internal total 7,468 disagree. Units are printed as MW for what appears to be energy; confirm MWh |
 | Local distribution | 2020 Jan–Aug deck | Local product leaves by road and by sea; export by sea. Crude of other owners is also exported through the refinery berths |
+| Crude exports | 2020 Jan–Aug deck | Sharara 628,882 t / 4,875,516 bbl, and Wafa 288,482 t / 2,356,012 bbl re-exported from the Akakus depot. Both units are printed; keep both, do not convert. Akakus crude does not pass through refinery tank balances unless a document says so |
+| Berth 1 occupancy | 2020 Jan–Aug deck | 86.39% occupied plus 12.50%, 0.51% and 1.20% closed adds up to 100.60%. The reasons may overlap or be rounded; keep the printed values as evidence |
 | Refinery service factor | 2020 Jan–Aug deck | Prints 11.58%, but its own 29 operating days of 244 give 11.89%. Recalculate, keep the printed value as evidence |
 | Refinery operating days | 2020 Jan–Aug deck | Downtime is the average of the two distillation units. The system records each unit separately; an averaged refinery figure needs approval |
 | Zawiya asphalt yields | Target decks 2021, 2024, 2026 | 55% asphalt, 43.5% vacuum gas oil, 1.5% loss by weight. A planning basis; Jan–Aug 2025 actuals were 58.88%, 37.50% and 3.62% |

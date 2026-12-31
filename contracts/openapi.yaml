@@ -1066,12 +1066,130 @@ paths:
         '200': {description: Updated record}
         '403': {$ref: '#/components/responses/Forbidden'}
         '409': {$ref: '#/components/responses/Conflict'}
+  /crude-shipments:
+    get:
+      tags: [Distribution]
+      summary: List crude exports within distribution.read scope
+      parameters:
+        - {in: query, name: period_month, schema: {type: string}}
+        - {in: query, name: status, schema: {type: string}}
+      responses:
+        '200': {description: Paginated records}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [Distribution]
+      summary: Create a draft; needs distribution.write. Corrections send replaces_id and notes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facility_id, origin_kind, crude_id, occurred_at, quantity, owner_name, destination_name, source_reference]
+              properties:
+                facility_id: {type: string, format: uuid}
+                origin_kind: {type: string, enum: [tank, depot]}
+                tank_id: {type: [string, 'null'], format: uuid, description: Required for tank; lowers its balance on approval}
+                depot_name: {type: [string, 'null'], description: Required for depot; no refinery tank is affected}
+                crude_id: {type: string, format: uuid}
+                occurred_at: {type: string, format: date-time}
+                quantity: {type: string, description: In the tank unit, or tonnes from a depot}
+                quantity_bbl: {type: [string, 'null'], description: Barrels as printed on the document; never converted}
+                owner_name: {type: string}
+                destination_name: {type: string}
+                vessel_call_id: {type: [string, 'null'], format: uuid, description: A load_crude call that has arrived}
+                source_reference: {type: string}
+                notes: {type: [string, 'null']}
+                replaces_id: {type: [string, 'null'], format: uuid}
+      responses:
+        '201': {description: Draft record}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /crude-shipments/{record_id}/{action}:
+    post:
+      tags: [Distribution]
+      summary: Submit, or independently approve or reject with distribution.approve
+      parameters:
+        - {$ref: '#/components/parameters/RecordId'}
+        - {in: path, name: action, required: true, schema: {type: string, enum: [submit, approve, reject]}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: {type: string, maxLength: 2000}
+      responses:
+        '200': {description: Updated record}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /berth-occupancy:
+    get:
+      tags: [Distribution]
+      summary: Occupied, closed and free share of time per berth; needs marine.read or marine.write
+      description: Occupied time runs from berthing to departure. Closures count only outside it. Shares are null for a berth with no records.
+      parameters:
+        - {in: query, name: period_from, required: true, schema: {type: string, example: '2026-01'}}
+        - {in: query, name: period_to, required: true, schema: {type: string, example: '2026-08'}, description: At most 12 months}
+      responses:
+        '200': {description: Shares and vessel counts per berth, and the calls that could not be placed on a berth}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /berth-closures:
+    get:
+      tags: [Distribution]
+      summary: Berth closures, newest first
+      responses:
+        '200': {description: Paginated closures}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [Distribution]
+      summary: Record a closure; needs marine.write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [berth_id, reason_code, started_at, source_reference]
+              properties:
+                berth_id: {type: string, format: uuid}
+                reason_code: {type: string, enum: [weather, emergency_maintenance, planned_maintenance]}
+                started_at: {type: string, format: date-time}
+                ended_at: {type: [string, 'null'], format: date-time}
+                source_reference: {type: string}
+                notes: {type: [string, 'null']}
+      responses:
+        '201': {description: Recorded closure}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /berth-closures/{id}/{action}:
+    post:
+      tags: [Distribution]
+      summary: End an open closure, or cancel one recorded by mistake
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: action, in: path, required: true, schema: {type: string, enum: [end, cancel]}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lock_version]
+              properties:
+                lock_version: {type: integer}
+                at: {type: string, format: date-time, description: Required for end}
+                reason: {type: string, minLength: 10, description: Required for cancel}
+      responses:
+        '200': {description: Updated closure}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
   /vessel-calls:
     get:
       tags: [Distribution]
       summary: Vessel schedule for marine, movement and distribution users of the facility
       parameters:
-        - {in: query, name: status, schema: {type: string, enum: [scheduled, arrived, operating, departed, cancelled]}}
+        - {in: query, name: status, schema: {type: string, enum: [scheduled, arrived, berthed, operating, departed, cancelled]}}
         - {in: query, name: purpose, schema: {type: string}}
       responses:
         '200': {description: Paginated vessel calls}
@@ -1090,7 +1208,7 @@ paths:
                 facility_id: {type: string, format: uuid}
                 vessel_name: {type: string}
                 purpose: {type: string, enum: [discharge_crude, load_crude, discharge_material, load_product]}
-                berth: {type: [string, 'null']}
+                berth_id: {type: [string, 'null'], format: uuid, description: Expected berth}
                 expected_at: {type: string, format: date-time}
                 source_reference: {type: string}
                 notes: {type: [string, 'null']}
@@ -1103,7 +1221,7 @@ paths:
       summary: Record the next step, reschedule or cancel; this records events and controls nothing
       parameters:
         - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
-        - {name: action, in: path, required: true, schema: {type: string, enum: [arrive, start, depart, reschedule, cancel]}}
+        - {name: action, in: path, required: true, schema: {type: string, enum: [arrive, berth, start, depart, reschedule, cancel]}}
       requestBody:
         required: true
         content:
@@ -1112,6 +1230,7 @@ paths:
               type: object
               required: [lock_version]
               properties:
+                berth_id: {type: string, format: uuid, description: Required for berth}
                 lock_version: {type: integer}
                 at: {type: string, format: date-time, description: Required except for cancel}
                 reason: {type: string, minLength: 10, description: Required for reschedule and cancel}

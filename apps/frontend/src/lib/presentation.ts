@@ -4,7 +4,7 @@ export const labels: Record<string, string> = {
   tank_id: 'الخزان', to_tank_id: 'الخزان المستقبل', tank_name: 'الخزان', source_name: 'جهة المصدر', transport_mode: 'وسيلة النقل', carrier_name: 'الناقلة أو الخط', carrier_quantity: 'كمية الناقلة أو الخط', destination_kind: 'نوع الوجهة', destination_name: 'الوجهة', destination_unit_id: 'وحدة التكرير', utility_name: 'المرفق الخدمي',
   capacity: 'السعة', balance: 'الرصيد', fill_pct: 'الامتلاء %', balance_status: 'حالة الرصيد', last_measurement: 'آخر قياس', last_measured_at: 'وقت آخر قياس', incoming: 'الداخل بعد القياس', outgoing: 'الخارج بعد القياس', measurement_difference: 'فرق آخر قياس عن المحسوب', pending_count: 'سجلات غير معتمدة', sent_quantity: 'المصروف للوحدات', processed_quantity: 'الخام المعالج', difference: 'الفرق', comparison_status: 'حالة المقارنة',
   content_kind: 'المحتوى', content_name: 'المادة', source_kind: 'نوع المصدر', source_unit_id: 'الوحدة المنتجة', supplier_name: 'المورّد', vessel_call_id: 'معرف الرحلة', vessel_name: 'السفينة', blend_batch_id: 'معرف دفعة الخلط', release_id: 'معرف إفراج الجودة', release_reference: 'إفراج الجودة', region: 'المنطقة', remaining_quantity: 'المتبقي للشحن', label: 'الوصف', shipment_count: 'عدد الشحنات', share_pct: 'النسبة %', utility_code: 'الخدمة', total_status: 'حالة المجموع',
-  purpose: 'نوع العملية', berth: 'المرسى', expected_at: 'الموعد المتوقع', arrived_at: 'الوصول', operation_started_at: 'بدء العملية', departed_at: 'المغادرة',
+  purpose: 'نوع العملية', berth: 'المرسى', berth_id: 'المرسى', berth_name: 'المرسى', berthed_at: 'الرسو', reason_code: 'السبب', ended_at: 'النهاية', occupancy_pct: 'الإشغال %', weather_pct: 'رداءة الطقس %', emergency_maintenance_pct: 'صيانة طارئة %', planned_maintenance_pct: 'صيانة مبرمجة %', free_pct: 'فارغ %', vessel_count: 'السفن', loading_count: 'للشحن', discharge_count: 'للتفريغ', occupancy_status: 'حالة البيانات', origin_kind: 'مصدر الخام', origin_name: 'المصدر', depot_name: 'المستودع', owner_name: 'مالك الشحنة', quantity_bbl: 'بالبرميل', expected_at: 'الموعد المتوقع', arrived_at: 'الوصول', operation_started_at: 'بدء العملية', departed_at: 'المغادرة',
   shift_code: 'الوردية', unit_name: 'الوحدة التشغيلية', operating_days: 'أيام التشغيل', stopped_days: 'أيام التوقف', stop_reason: 'سبب التوقف', feed: 'المكرر الفعلي (طن)', service_factor: 'معامل الخدمة %', productivity_factor: 'معامل الإنتاجية %', yield_pct: 'النسبة من التغذية %', unit_status: 'حالة البيانات',
   product_name: 'المنتج', crude_name: 'الخام', production_record_id: 'سجل الإنتاج',
   id: 'المعرف', name: 'الاسم', name_ar: 'الاسم', code: 'الرمز', status: 'الحالة', period: 'الفترة', business_date: 'تاريخ العمل',
@@ -25,7 +25,7 @@ export const states: Record<string, string> = {
   production: 'إنتاج وحدة', import: 'مادة مستوردة أو موردة', local: 'محلي', export: 'تصدير', western_region: 'المنطقة الغربية', other_region: 'منطقة أخرى',
   gas: 'غاز', electricity: 'كهرباء', steam: 'بخار', distilled_water: 'مياه مقطرة', drinking_water: 'مياه شرب', sea_water: 'مياه بحر',
   discharge_crude: 'تفريغ خام', load_crude: 'شحن خام', discharge_material: 'تفريغ مواد مستوردة', load_product: 'شحن منتجات',
-  scheduled: 'متوقعة', arrived: 'وصلت', operating: 'الشحن أو التفريغ جارٍ', departed: 'غادرت', cancelled: 'ملغى',
+  scheduled: 'متوقعة', arrived: 'وصلت', berthed: 'راسية', recorded: 'مسجل', no_records: 'لا توجد سجلات', depot: 'مستودع خارجي', weather: 'رداءة الطقس', emergency_maintenance: 'صيانة طارئة', planned_maintenance: 'صيانة مبرمجة', operating: 'الشحن أو التفريغ جارٍ', departed: 'غادرت', cancelled: 'ملغى',
   balance_ok: 'ضمن السعة', balance_unknown: 'الرصيد غير معروف', negative_balance: 'تعارض: الرصيد سالب', over_capacity: 'تعارض: أكبر من السعة', comparable: 'قابل للمقارنة', missing_processed: 'الخام المعالج غير مسجّل', missing_sent: 'لا يوجد صرف معتمد',
   draft: 'مسودة', submitted: 'بانتظار الاعتماد', approved: 'معتمد', rejected: 'مرفوض', staged: 'قيد المراجعة', flagged: 'يتطلب مراجعة',
   reviewed: 'تمت المراجعة', superseded: 'له إصدار أحدث', queued: 'في الانتظار', running: 'قيد التنفيذ', completed: 'مكتمل', failed: 'تعذر التنفيذ',
@@ -43,7 +43,7 @@ export function localTime(value: unknown): string {
   return Number.isNaN(date.getTime()) ? display(value) : localFormat.format(date)
 }
 export function displayField(key: string, value: unknown): string {
-  return ['occurred_at', 'last_measured_at', 'expected_at', 'arrived_at', 'operation_started_at', 'departed_at'].includes(key) ? localTime(value) : display(value)
+  return ['occurred_at', 'last_measured_at', 'expected_at', 'arrived_at', 'berthed_at', 'operation_started_at', 'departed_at', 'started_at', 'ended_at'].includes(key) ? localTime(value) : display(value)
 }
 export function display(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—'

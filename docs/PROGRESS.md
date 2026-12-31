@@ -253,3 +253,16 @@ Production, crude and plans expose scope-filtered revision and decision history.
 - MySQL: migration `2026_12_31_250000_create_unit_operation_tables`. Rollback deletes these records; back up first. Then run `php artisan db:seed`, which adds missing catalog entries and leaves existing roles unchanged, and rerun `scripts/harden_local_mysql.php`.
 - Not done: refinery-wide service factor, barrels per operating day, berth occupancy, and warnings when asphalt yields depart from plan.
 - Verification: 106 of 107 backend tests passed locally; the remaining one requires MySQL 8.4. Frontend lint, 37 tests, typecheck and build passed. Migration upgrade, rollback and re-upgrade passed on the demo database. The indicators, the pending list and an approval from it were checked in a browser with synthetic data.
+
+## Batch 27 — crude exports and berth occupancy
+
+- Crude exports: quantity, barrels as printed, owner, destination, and an optional vessel call, with the existing draft, independent approval, revision and audit flow. The origin is a refinery tank, whose balance falls on approval, or an outside depot such as Akakus, which affects no tank.
+- Tonnes and barrels are never converted. Entries outside 6–10 barrels per tonne are refused as a likely swap. A monthly barrel total appears only when every shipment has one.
+- Berths are a catalog item; the seeder adds the three Zawiya berths. Vessel calls gain a berthing step between arrival and start, which records the berth and time. A berth holds one vessel at a time.
+- Berth closures record weather, emergency or planned maintenance. They cannot overlap on one berth, can be ended once, and a mistake is cancelled with a reason. Like vessel calls they need no approval; every step is audited.
+- Occupancy: the method is in `docs/08_KPI_METHODOLOGY.md`. Calls without a berth or berthing time are counted and shown as excluded.
+- Changed: `start` now needs `berth` first, and `POST /vessel-calls` takes `berth_id` instead of the free-text `berth`. Old berth text is kept and displayed.
+- Permissions: no new ones. `distribution.*` covers crude exports; `marine.read/write` covers berths.
+- MySQL: migration `2026_12_31_260000_create_crude_shipments_and_berths`. Rollback deletes these records; back up first. Then run `php artisan db:seed` and `scripts/harden_local_mysql.php`.
+- Not done: correcting a wrong vessel time after it is saved, tonne–barrel conversion, and comparing actual blends with the planned recipe.
+- Verification: 112 of 113 backend tests passed locally; the remaining one requires MySQL 8.4. Frontend lint, 40 tests, typecheck and build passed. Migration upgrade, rollback and re-upgrade passed on the demo database. Of five vessels taking one berth at once, one was accepted; of five simultaneous approvals of one depot export, one was. Occupancy, the summary and the export form were checked in a browser with synthetic data.
