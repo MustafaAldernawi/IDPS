@@ -16,6 +16,9 @@ import MonitoringView from './components/MonitoringView.vue'
 import AlertsView from './components/AlertsView.vue'
 import ChemicalVarianceView from './components/ChemicalVarianceView.vue'
 import TankBalances from './components/TankBalances.vue'
+import VesselCalls from './components/VesselCalls.vue'
+import MovementSummary from './components/MovementSummary.vue'
+import { localTime } from './lib/presentation'
 import PasswordForm from './components/PasswordForm.vue'
 import './style.css'
 
@@ -23,8 +26,10 @@ const user = ref<User | null>(null), checking = ref(true), changingPassword = re
 const api = createApi(() => user.value?.id, () => { signedOut(); error.value = 'انتهت الجلسة. سجل الدخول مجددًا.' })
 const navigation = [
   { key: 'overview', title: 'نظرة عامة', subtitle: 'مؤشرات موثقة وقراءة موحدة للأداء', group: 'الرئيسية', icon: '▦' },
-  { key: 'tank-balances', title: 'أرصدة الخزانات', subtitle: 'محسوبة من آخر قياس والحركات المعتمدة بعده', group: 'حركة الخام', icon: '◫' },
+  { key: 'tank-balances', title: 'أرصدة الخزانات', subtitle: 'محسوبة من آخر قياس والحركات المعتمدة بعده', group: 'الخزانات والحركة', icon: '◫' },
+  { key: 'movement-summary', title: 'ملخص الحركة والتوزيع', subtitle: 'الشحن والجاهز للشحن وتوزيع الخام وإنتاج المرافق', group: 'الخزانات والحركة', icon: '▦' },
   ...resources,
+  { key: 'vessels', title: 'رحلات السفن', subtitle: 'مواعيد السفن وحالة الشحن والتفريغ', group: 'التوزيع والعمليات البحرية', icon: '⚓' },
   { key: 'engineering', title: 'المؤشرات والتحليل', subtitle: 'الفعلي والمستهدف والطاقة والفواقد ضمن نطاق معتمد', group: 'هندسة العمليات', icon: '⌁' },
   { key: 'imports', title: 'تكامل البيانات', subtitle: 'مصادر محفوظة وفحوص جودة واعتماد قابل للتتبع', group: 'البيانات والحوكمة', icon: '↥' },
   { key: 'transcriptions', title: 'نسخ التقارير الممسوحة', subtitle: 'نسخ بشري من صفحات موثقة ومراجعة مستقلة', group: 'البيانات والحوكمة', icon: '▤' },
@@ -38,7 +43,7 @@ const navigation = [
   { key: 'alerts', title: 'التنبيهات', subtitle: 'متابعة الأحداث المسجلة وإقرار مراجعتها', group: 'العمليات والتخطيط', icon: '◈' },
   { key: 'chemical-variance', title: 'استهلاك المواد الكيميائية', subtitle: 'مقارنة الاستهلاك الفعلي بالمستهدف المعتمد', group: 'هندسة العمليات', icon: '∑' },
 ]
-const groups = ['الرئيسية', 'حركة الخام', 'العمليات والتخطيط', 'هندسة العمليات', 'البيانات والحوكمة', 'الذكاء الاصطناعي']
+const groups = ['الرئيسية', 'الخزانات والحركة', 'التوزيع والعمليات البحرية', 'العمليات والتخطيط', 'هندسة العمليات', 'البيانات والحوكمة', 'الذكاء الاصطناعي']
 provide('permissions', computed(() => user.value?.permissions ?? []))
 const permissionMap: Record<string, string[]> = { overview: ['engineering.read'], engineering: ['engineering.read'], production: ['production.write', 'production.read', 'engineering.read'], feed: ['production.write', 'production.read', 'engineering.read'], energy: ['production.write', 'engineering.read'], losses: ['production.write', 'engineering.read'], chemicals: ['production.write', 'engineering.read'], planning: ['planning.write', 'planning.read', 'engineering.read'], events: ['events.write', 'events.read', 'events.approve', 'engineering.read'], quality: ['quality.write', 'quality.read', 'engineering.read'], blending: ['quality.write', 'quality.read', 'engineering.read'], monthly: ['production.read'], audit: ['audit.read'], imports: ['imports.read', 'imports.write', 'imports.approve'], ai: ['ai.read', 'dataset.read', 'ai.train'], reports: ['reports.export'], admin: ['users.manage', 'catalogs.manage'] }
 permissionMap.definitions = ['engineering.read', 'production.approve', 'planning.approve']
@@ -47,8 +52,13 @@ permissionMap.annotations = ['engineering.read', 'production.approve']
 permissionMap.references = ['catalogs.read', 'quality.read', 'production.read', 'engineering.read']
 permissionMap['daily-readiness'] = ['engineering.read']
 permissionMap['model-monitoring'] = ['ai.read']
-for (const key of ['receipts', 'transfers', 'tank-measurements']) permissionMap[key] = ['movement.read', 'movement.write', 'movement.approve']
+for (const key of ['receipts', 'transfers', 'tank-measurements', 'product-receipts']) permissionMap[key] = ['movement.read', 'movement.write', 'movement.approve']
 permissionMap['tank-balances'] = ['movement.read']
+permissionMap['movement-summary'] = ['movement.read', 'distribution.read', 'production.read']
+permissionMap.releases = ['quality.read', 'quality.write', 'quality.approve', 'distribution.read', 'distribution.write']
+permissionMap.shipments = ['distribution.read', 'distribution.write', 'distribution.approve']
+permissionMap.vessels = ['marine.read', 'marine.write']
+permissionMap.utilities = ['production.write', 'production.approve', 'engineering.read']
 permissionMap.tanks = ['movement.read', 'catalogs.manage']
 permissionMap.alerts = ['events.read','events.write','engineering.read']
 permissionMap['chemical-variance'] = ['engineering.read', 'planning.read', 'planning.write']
@@ -98,9 +108,14 @@ function navigate(key: string) { openPage(key); changingPassword.value = false; 
     <section class="login-story"><div class="brand brand-light"><img :src="'/zawiya-refinery-logo.png'" alt="شعار مصفاة الزاوية" /><div><strong>مصفاة الزاوية</strong><span>AZZAWIYA OIL REFINING COMPANY</span></div></div><div class="story-copy"><span class="eyebrow">INTEGRATED DATA & PRODUCTION SYSTEM</span><h1>بيانات موثّقة.<br />رؤية أوضح للإنتاج.</h1><p>مساحة عمل موحدة للإنتاج والتخطيط وهندسة العمليات، تربط مصدر القياس بمؤشرات الأداء والتوقع.</p><div class="story-divider" /><div class="story-points"><span>تكامل البيانات</span><span>تحليل الأداء</span><span>توقع مسؤول</span></div></div><p class="story-footer">IDPS · نظام دعم قرار الإنتاج</p></section>
     <main class="login-main"><div class="login-card"><span class="product-name">IDPS<span class="product-dot" /></span><span class="eyebrow">بوابة منظومة الإنتاج</span><h2>مرحبًا بعودتك</h2><p class="muted">سجّل الدخول إلى مساحة العمل الخاصة بك.</p><p v-if="error" role="alert" class="notice danger">{{ error }}</p><form @submit.prevent="login"><label>البريد الإلكتروني<input v-model="email" type="email" autocomplete="username" dir="ltr" placeholder="name@company.ly" required /></label><label>كلمة المرور<input v-model="password" type="password" autocomplete="current-password" dir="ltr" required /></label><button class="button primary login-button" :disabled="busy">{{ busy ? 'جارٍ تسجيل الدخول…' : 'تسجيل الدخول' }} <span aria-hidden="true">←</span></button></form><div class="login-note"><span aria-hidden="true">◈</span><p>الوصول حسب الصلاحية، والإجراءات قابلة للتتبع والمراجعة.</p></div></div><p class="login-footer">تصميم منظومة ذكية لتكامل البيانات وتحليل الإنتاج النفطي وحساب مؤشرات الأداء</p></main>
   </div>
+  <main v-else-if="user.must_change_password" class="main-content" dir="rtl">
+    <p class="notice warning">أُصدرت لحسابك كلمة مرور مؤقتة{{ user.password_reset?.issued_by ? ` بواسطة ${user.password_reset.issued_by}` : '' }}{{ user.password_reset ? ` في ${localTime(user.password_reset.issued_at)}` : '' }}. اختر كلمة جديدة لا يعرفها غيرك قبل المتابعة. إن لم تطلبها، فأبلغ إدارتك.</p>
+    <PasswordForm :api="api" forced @changed="refreshAccess" />
+    <button class="text-button" @click="logout">خروج</button>
+  </main>
   <div v-else class="app-layout" dir="rtl">
     <a class="skip-link" href="#main-content">انتقل إلى المحتوى</a>
-    <aside class="sidebar" :class="{ open: menuOpen }"><div class="brand"><img :src="'/zawiya-refinery-logo.png'" alt="شعار مصفاة الزاوية" /><div><strong>مصفاة الزاوية</strong><span>منظومة البيانات والإنتاج</span></div></div><div class="workspace-label"><span class="workspace-dot" /> مساحة العمل <strong>IDPS</strong></div><nav aria-label="القائمة الرئيسية"><div v-for="group in groups" :key="group" class="nav-group"><div class="nav-group-label">{{ group }}</div><button v-for="item in visibleNavigation.filter(item => item.group === group)" :key="item.key" :class="{ active: active === item.key }" :aria-current="active === item.key ? 'page' : undefined" @click="navigate(item.key)"><span class="nav-icon" aria-hidden="true">{{ item.icon }}</span>{{ item.title }}<span v-if="active === item.key" class="nav-active-dot" /></button></div></nav><div class="sidebar-footer"><span>منظومة دعم قرار</span><strong>إصدار التطوير المحلي</strong></div></aside>
+    <aside class="sidebar" :class="{ open: menuOpen }"><div class="brand"><img :src="'/zawiya-refinery-logo.png'" alt="شعار مصفاة الزاوية" /><div><strong>مصفاة الزاوية</strong><span>منظومة البيانات والإنتاج</span></div></div><div class="workspace-label"><span class="workspace-dot" /> مساحة العمل <strong>IDPS</strong></div><nav aria-label="القائمة الرئيسية"><div v-for="group in groups.filter(name => visibleNavigation.some(item => item.group === name))" :key="group" class="nav-group"><div class="nav-group-label">{{ group }}</div><button v-for="item in visibleNavigation.filter(item => item.group === group)" :key="item.key" :class="{ active: active === item.key }" :aria-current="active === item.key ? 'page' : undefined" @click="navigate(item.key)"><span class="nav-icon" aria-hidden="true">{{ item.icon }}</span>{{ item.title }}<span v-if="active === item.key" class="nav-active-dot" /></button></div></nav><div class="sidebar-footer"><span>منظومة دعم قرار</span><strong>إصدار التطوير المحلي</strong></div></aside>
     <div v-if="menuOpen" class="menu-backdrop" @click="menuOpen = false" />
     <div class="workspace"><header class="topbar"><div class="breadcrumb"><button class="menu-button" aria-label="فتح القائمة" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">☰</button><span>مساحة العمل</span><span class="separator">/</span><strong>{{ current.title }}</strong></div><div class="user-area"><span class="local-chip"><i /> محلي</span><div class="user-avatar">{{ user.name?.slice(0, 1) ?? 'م' }}</div><div class="user-name"><strong>{{ user.name }}</strong><span>{{ (user.role_names ?? user.roles)?.join(' · ') || 'مستخدم المنظومة' }}</span></div><button class="text-button" @click="changingPassword = !changingPassword">كلمة المرور</button><button class="text-button logout-button" @click="logout">خروج</button></div></header>
       <main id="main-content" class="main-content"><p v-if="logoutError" role="alert" class="notice danger">لم يكتمل تسجيل الخروج: {{ logoutError }}</p><PasswordForm v-if="changingPassword" :api="api" @close="changingPassword = false" /><div class="page-heading"><div><span class="eyebrow">{{ current.group }}</span><h1>{{ current.title }}</h1><p>{{ current.subtitle }}</p></div><span class="page-version">V1 <span>منظومة الإنتاج</span></span></div>
@@ -118,6 +133,8 @@ function navigate(key: string) { openPage(key); changingPassword.value = false; 
         <AlertsView v-else-if="active === 'alerts'" :api="api" />
         <ChemicalVarianceView v-else-if="active === 'chemical-variance'" :api="api" />
         <TankBalances v-else-if="active === 'tank-balances'" :api="api" />
+        <MovementSummary v-else-if="active === 'movement-summary'" :api="api" />
+        <VesselCalls v-else-if="active === 'vessels'" :api="api" />
         <ResourceView v-else-if="resource" :resource="resource" :api="api" />
       </main><footer class="workspace-footer"><span>IDPS — Integrated Data and Production System</span><span>مصفاة الزاوية · Africa/Tripoli</span></footer>
     </div>

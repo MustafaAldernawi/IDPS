@@ -33,6 +33,7 @@ class ApiIdentity
         abort_unless($user && $user->active, 401);
         // Tabs share the cookie: a page still showing one user must not act as whoever signed in later.
         abort_if($cookie && $request->hasHeader('X-IDPS-User') && $request->header('X-IDPS-User') !== $user->id, 401);
+        abort_if($user->must_change_password && ! $request->is('api/v1/auth/*'), 403, 'غيّر كلمة المرور المؤقتة أولًا.');
         $request->attributes->set('token_hash', $hash);
         $request->setUserResolver(fn () => $user);
         $response = $next($request);

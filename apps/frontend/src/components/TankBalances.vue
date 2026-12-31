@@ -32,7 +32,7 @@ onMounted(load)
       <p v-if="result" class="form-note" style="padding-top: 14px">الرصيد في {{ localTime(result.as_of) }} = آخر قياس معتمد + الداخل بعده − الخارج بعده. السجلات غير المعتمدة لا تدخل في الحساب.</p>
       <div v-if="loading && !result" role="status" class="empty-state"><span class="spinner" /> جارٍ تحميل الأرصدة…</div>
       <div v-else-if="result && !tanks.length" class="empty-state"><h3>لا توجد خزانات</h3><p>أضف الخزانات من شاشة «الخزانات»، ثم سجّل قياسًا أول لكل خزان.</p></div>
-      <DataTable v-else-if="result" :rows="tanks" :columns="['name_ar', 'crude_name', 'balance', 'unit_code', 'capacity', 'fill_pct', 'balance_status', 'last_measurement', 'last_measured_at', 'incoming', 'outgoing', 'measurement_difference', 'pending_count']" />
+      <DataTable v-else-if="result" :rows="tanks" :columns="['name_ar', 'content_name', 'balance', 'unit_code', 'capacity', 'fill_pct', 'balance_status', 'last_measurement', 'last_measured_at', 'incoming', 'outgoing', 'measurement_difference', 'pending_count']" />
     </div>
     <div class="panel">
       <div class="panel-title"><h2>المصروف للوحدات والخام المعالج</h2><label>الشهر<input v-model="period" type="month" @change="load" /></label></div>

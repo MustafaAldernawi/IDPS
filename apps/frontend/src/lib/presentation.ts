@@ -1,8 +1,10 @@
 export const labels: Record<string, string> = {
   email: 'البريد الإلكتروني', active: 'مفعّل', user_id: 'المستخدم', role_id: 'الدور', stage: 'مرحلة المنتج', dimension: 'البعد الفيزيائي', display_symbol: 'رمز العرض', comparisons: 'الفعلي والمستهدف', kpis: 'مؤشرات الأداء', data_status: 'حالة البيانات', generated_at: 'تاريخ التقرير', period_month: 'شهر التقرير', source_status: 'اعتماد المصدر', result_json: 'نتائج التقييم', evaluation_json: 'نتائج التقييم المستقل',
   title: 'عنوان الخطة', crude_id: 'الخام', crude_code: 'الخام', carrier_code: 'حامل الطاقة', category_code: 'تصنيف الفاقد', chemical_code: 'المادة الكيميائية', parameter_code: 'خاصية الاختبار', batch_code: 'دفعة الخلط', event_type: 'نوع الحدث', known_at: 'وقت المعرفة', components: 'مكونات الخلط', targets: 'المستهدفات', spec_version: 'إصدار المواصفة', spec_min: 'الحد الأدنى', spec_max: 'الحد الأعلى',
-  tank_id: 'الخزان', to_tank_id: 'الخزان المستقبل', tank_name: 'الخزان', source_name: 'جهة المصدر', transport_mode: 'طريقة الوصول', carrier_name: 'الناقلة أو الخط', carrier_quantity: 'كمية الناقلة أو الخط', destination_kind: 'نوع الوجهة', destination_name: 'الوجهة', destination_unit_id: 'وحدة التكرير', utility_name: 'المرفق الخدمي',
+  tank_id: 'الخزان', to_tank_id: 'الخزان المستقبل', tank_name: 'الخزان', source_name: 'جهة المصدر', transport_mode: 'وسيلة النقل', carrier_name: 'الناقلة أو الخط', carrier_quantity: 'كمية الناقلة أو الخط', destination_kind: 'نوع الوجهة', destination_name: 'الوجهة', destination_unit_id: 'وحدة التكرير', utility_name: 'المرفق الخدمي',
   capacity: 'السعة', balance: 'الرصيد', fill_pct: 'الامتلاء %', balance_status: 'حالة الرصيد', last_measurement: 'آخر قياس', last_measured_at: 'وقت آخر قياس', incoming: 'الداخل بعد القياس', outgoing: 'الخارج بعد القياس', measurement_difference: 'فرق آخر قياس عن المحسوب', pending_count: 'سجلات غير معتمدة', sent_quantity: 'المصروف للوحدات', processed_quantity: 'الخام المعالج', difference: 'الفرق', comparison_status: 'حالة المقارنة',
+  content_kind: 'المحتوى', content_name: 'المادة', source_kind: 'نوع المصدر', source_unit_id: 'الوحدة المنتجة', supplier_name: 'المورّد', vessel_call_id: 'معرف الرحلة', vessel_name: 'السفينة', blend_batch_id: 'معرف دفعة الخلط', release_id: 'معرف إفراج الجودة', release_reference: 'إفراج الجودة', region: 'المنطقة', remaining_quantity: 'المتبقي للشحن', label: 'الوصف', shipment_count: 'عدد الشحنات', share_pct: 'النسبة %', utility_code: 'الخدمة', total_status: 'حالة المجموع',
+  purpose: 'نوع العملية', berth: 'المرسى', expected_at: 'الموعد المتوقع', arrived_at: 'الوصول', operation_started_at: 'بدء العملية', departed_at: 'المغادرة',
   product_name: 'المنتج', crude_name: 'الخام', production_record_id: 'سجل الإنتاج',
   id: 'المعرف', name: 'الاسم', name_ar: 'الاسم', code: 'الرمز', status: 'الحالة', period: 'الفترة', business_date: 'تاريخ العمل',
   product_code: 'المنتج', metric_code: 'المقياس', item_code: 'الصنف', quantity: 'الكمية', unit_code: 'الوحدة', actual_or_target: 'نوع القياس',
@@ -18,7 +20,11 @@ export const labels: Record<string, string> = {
   model_version: 'إصدار النموذج', horizon: 'الأفق', source_approval_status: 'اعتماد المصدر', can_deploy: 'مؤهل للتفعيل',
 }
 export const states: Record<string, string> = {
-  sea: 'بحر', pipeline: 'خط أنابيب', unit: 'وحدة تكرير', utility: 'مرافق', tank: 'خزان',
+  sea: 'بحر', pipeline: 'خط أنابيب', unit: 'وحدة تكرير', utility: 'مرافق', tank: 'خزان', road: 'بر', crude: 'خام', product: 'منتج أو مادة',
+  production: 'إنتاج وحدة', import: 'مادة مستوردة أو موردة', local: 'محلي', export: 'تصدير', western_region: 'المنطقة الغربية', other_region: 'منطقة أخرى',
+  gas: 'غاز', electricity: 'كهرباء', steam: 'بخار', distilled_water: 'مياه مقطرة', drinking_water: 'مياه شرب', sea_water: 'مياه بحر',
+  discharge_crude: 'تفريغ خام', load_crude: 'شحن خام', discharge_material: 'تفريغ مواد مستوردة', load_product: 'شحن منتجات',
+  scheduled: 'متوقعة', arrived: 'وصلت', operating: 'الشحن أو التفريغ جارٍ', departed: 'غادرت', cancelled: 'ملغى',
   balance_ok: 'ضمن السعة', balance_unknown: 'الرصيد غير معروف', negative_balance: 'تعارض: الرصيد سالب', over_capacity: 'تعارض: أكبر من السعة', comparable: 'قابل للمقارنة', missing_processed: 'الخام المعالج غير مسجّل', missing_sent: 'لا يوجد صرف معتمد',
   draft: 'مسودة', submitted: 'بانتظار الاعتماد', approved: 'معتمد', rejected: 'مرفوض', staged: 'قيد المراجعة', flagged: 'يتطلب مراجعة',
   reviewed: 'تمت المراجعة', superseded: 'له إصدار أحدث', queued: 'في الانتظار', running: 'قيد التنفيذ', completed: 'مكتمل', failed: 'تعذر التنفيذ',
@@ -36,7 +42,7 @@ export function localTime(value: unknown): string {
   return Number.isNaN(date.getTime()) ? display(value) : localFormat.format(date)
 }
 export function displayField(key: string, value: unknown): string {
-  return ['occurred_at', 'last_measured_at'].includes(key) ? localTime(value) : display(value)
+  return ['occurred_at', 'last_measured_at', 'expected_at', 'arrived_at', 'operation_started_at', 'departed_at'].includes(key) ? localTime(value) : display(value)
 }
 export function display(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—'

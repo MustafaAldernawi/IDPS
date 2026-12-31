@@ -17,6 +17,7 @@ const tab = ref(canManageUsers.value ? 'users' : 'facilities'), users = ref<Row[
 const name = ref(''), email = ref(''), password = ref(''), userId = ref(''), roleId = ref(''), facilityId = ref(''), unitId = ref(''), reason = ref('')
 const error = ref(''), success = ref(''), busy = ref(false), userSearch = ref('')
 const transferUser = ref<Row | null>(null), actionUser = ref<Row | null>(null), actionAssignment = ref<Row | null>(null), actionReason = ref('')
+const resetUser = ref<Row | null>(null), issued = ref<{ name: string; password: string; expires: string } | null>(null)
 
 const catalogs: Resource[] = [
   { key: 'facilities', title: 'المرافق', subtitle: '', endpoint: '/catalogs/facilities', group: '', icon: '', columns: ['code', 'name_ar'], fields: [{ key: 'code', label: 'الرمز', required: true }, { key: 'name_ar', label: 'الاسم العربي', required: true }] },
@@ -115,6 +116,20 @@ async function toggleUserStatus() {
   }
 }
 
+async function issuePassword() {
+  if (!resetUser.value) return
+  busy.value = true; error.value = ''; success.value = ''
+  try {
+    const { data } = await props.api<{ data: { temporary_password: string; expires_at: string } }>(`/users/${resetUser.value.id}/temporary-password`, { method: 'POST', body: { reason: actionReason.value } })
+    issued.value = { name: String(resetUser.value.name), password: data.temporary_password, expires: new Date(data.expires_at).toLocaleString('ar-LY', { timeZone: 'Africa/Tripoli' }) }
+    resetUser.value = null; actionReason.value = ''
+  } catch (e) {
+    error.value = e instanceof ApiError ? e.message : 'تعذر إصدار كلمة مرور مؤقتة'
+  } finally {
+    busy.value = false
+  }
+}
+
 async function revokeAssignment() {
   if (!actionAssignment.value || actionReason.value.trim().length < 10) {
     error.value = 'أدخل سبب إلغاء إسناد الدور (10 أحرف على الأقل).'
@@ -154,6 +169,18 @@ async function revokeAssignment() {
       <p v-if="success" class="notice positive" role="status">{{ success }}</p>
 
       <TransferForm v-if="transferUser" :key="String(transferUser.id)" :api="api" :user="transferUser" :roles="roles" :assignments="assignments" :facilities="facilities" :units="units" @done="transferred" @cancel="transferUser = null" />
+
+      <div v-if="issued" class="panel record-form" role="status">
+        <div class="panel-title"><h2>كلمة المرور المؤقتة: {{ issued.name }}</h2><button class="text-button" @click="issued = null">إغلاق ×</button></div>
+        <p><strong class="mono" dir="ltr">{{ issued.password }}</strong></p>
+        <p class="notice warning">تظهر مرة واحدة فقط. سلّمها للموظف مباشرة بعد التأكد من هويته. تنتهي في {{ issued.expires }}، ويلزم تغييرها عند أول دخول.</p>
+      </div>
+      <form v-if="resetUser" class="panel record-form" @submit.prevent="issuePassword">
+        <div class="panel-title"><h2>كلمة مرور مؤقتة: {{ resetUser.name }}</h2></div>
+        <p class="notice warning">تتوقف كلمة المرور الحالية وتُغلق كل جلسات الموظف فورًا. يُحفظ اسمك والسبب في سجل التدقيق، ويظهر اسمك للموظف.</p>
+        <label>سبب الإجراء (مطلوب)<textarea v-model="actionReason" required minlength="10" maxlength="2000" rows="2" /></label>
+        <div class="button-row"><button class="button primary" :disabled="busy || actionReason.trim().length < 10">إصدار كلمة مؤقتة</button><button type="button" class="button secondary" @click="resetUser = null">إلغاء</button></div>
+      </form>
 
       <!-- User Status / Revoke Dialog -->
       <div v-if="actionUser" class="panel record-form">
@@ -271,8 +298,9 @@ async function revokeAssignment() {
                 <td>
                   <span v-if="user.id === currentUserId" class="muted">حسابك — يعدّله مدير آخر</span>
                   <template v-else>
-                    <button class="text-button" :disabled="busy" @click="transferUser = user; actionUser = null; actionAssignment = null">نقل</button>
-                    <button class="text-button" :disabled="busy" @click="actionUser = user; actionReason = ''; actionAssignment = null; transferUser = null">
+                    <button class="text-button" :disabled="busy" @click="transferUser = user; actionUser = null; actionAssignment = null; resetUser = null">نقل</button>
+                    <button v-if="user.active" class="text-button" :disabled="busy" @click="resetUser = user; issued = null; actionReason = ''; actionUser = null; actionAssignment = null; transferUser = null">كلمة مرور مؤقتة</button>
+                    <button class="text-button" :disabled="busy" @click="actionUser = user; resetUser = null; actionReason = ''; actionAssignment = null; transferUser = null">
                       {{ user.active ? 'تعطيل الحساب' : 'تفعيل الحساب' }}
                     </button>
                   </template>
@@ -307,7 +335,7 @@ async function revokeAssignment() {
                 <td>{{ assignment.facility_name_ar ?? assignment.facility_code ?? (assignment.facility_id ? assignment.facility_id : 'نطاق عام') }}</td>
                 <td>{{ assignment.unit_name_ar ?? assignment.unit_code ?? (assignment.unit_id ? assignment.unit_id : 'كل الوحدات') }}</td>
                 <td>
-                  <button v-if="assignment.user_id !== currentUserId" class="text-button danger-text" :disabled="busy" @click="actionAssignment = assignment; actionReason = ''; actionUser = null; transferUser = null">
+                  <button v-if="assignment.user_id !== currentUserId" class="text-button danger-text" :disabled="busy" @click="actionAssignment = assignment; actionReason = ''; actionUser = null; resetUser = null; transferUser = null">
                     إلغاء الإسناد
                   </button>
                 </td>

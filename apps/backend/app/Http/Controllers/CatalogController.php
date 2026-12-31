@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\CrudeMovement;
 use App\Services\Governance;
+use App\Services\TankMovement;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -15,7 +15,7 @@ class CatalogController extends Controller
 
     private const TANK_RULES = [
         'facility_id' => 'uuid|exists:facilities,id',
-        'crude_id' => 'uuid|exists:crude_catalog,id',
+        'content_kind' => 'in:crude,product',
         'capacity' => ['regex:/^\d{1,14}(\.\d{1,6})?$/', 'numeric', 'gt:0'],
         'unit_code' => 'exists:measurement_units,code',
         'active' => 'boolean',
@@ -64,9 +64,12 @@ class CatalogController extends Controller
         }
         if ($catalog === 'tanks') {
             $rules += $this->tankRules('required');
+            $request->mergeIfMissing(['content_kind' => 'crude']);
         }
         $data = $request->validate($rules);
-        $this->checkTankUnit($catalog, $data);
+        if ($catalog === 'tanks') {
+            $this->checkTank($data);
+        }
         if ($catalog !== 'measurement-units') {
             $data['id'] = (string) Str::uuid();
         }DB::transaction(function () use ($request, $table, $data) {
@@ -108,13 +111,15 @@ class CatalogController extends Controller
         $data = $request->validate($rules);
         abort_if(empty($data), 422, 'No fields to update.');
 
-        $this->checkTankUnit($catalog, $data);
+        if ($catalog === 'tanks') {
+            $this->checkTank($data + (array) $existing);
+        }
 
         DB::transaction(function () use ($request, $catalog, $table, $keyColumn, $id, $data) {
             $existing = DB::table($table)->where($keyColumn, $id)->lockForUpdate()->first();
-            if ($catalog === 'tanks' && CrudeMovement::tankInUse($id)) {
-                foreach (['facility_id', 'crude_id', 'unit_code'] as $fixed) {
-                    abort_if(isset($data[$fixed]) && $data[$fixed] !== $existing->{$fixed}, 409, 'للخزان سجلات. لا يمكن تغيير المرفق أو نوع الخام أو وحدة القياس.');
+            if ($catalog === 'tanks' && TankMovement::tankInUse($id)) {
+                foreach (['facility_id', 'content_kind', 'crude_id', 'product_id', 'unit_code'] as $fixed) {
+                    abort_if(array_key_exists($fixed, $data) && $data[$fixed] !== $existing->{$fixed}, 409, 'للخزان سجلات. لا يمكن تغيير المرفق أو المحتوى أو وحدة القياس.');
                 }
             }
             DB::table($table)->where($keyColumn, $id)->update($data);
@@ -129,15 +134,15 @@ class CatalogController extends Controller
     /** @return array<string, list<mixed>> */
     private function tankRules(string $presence): array
     {
-        return array_map(fn ($rule) => [$presence, ...(array) (is_string($rule) ? explode('|', $rule) : $rule)], self::TANK_RULES);
+        return array_map(fn ($rule) => [$presence, ...(array) (is_string($rule) ? explode('|', $rule) : $rule)], self::TANK_RULES)
+            + ['crude_id' => 'nullable|uuid|exists:crude_catalog,id', 'product_id' => 'nullable|uuid|exists:product_catalog,id'];
     }
 
     /** @param array<string, mixed> $data */
-    private function checkTankUnit(string $catalog, array $data): void
+    private function checkTank(array $data): void
     {
-        if ($catalog === 'tanks' && isset($data['unit_code'])) {
-            abort_unless(in_array(DB::table('measurement_units')->where('code', $data['unit_code'])->value('dimension'), ['mass', 'volume'], true), 422, 'وحدة الخزان يجب أن تكون وحدة وزن أو حجم.');
-        }
+        abort_unless(empty($data['crude_id']) === ($data['content_kind'] === 'product') && empty($data['product_id']) === ($data['content_kind'] === 'crude'), 422, 'اختر نوع خام لخزان الخام، أو منتجًا لخزان المنتج.');
+        abort_unless(in_array(DB::table('measurement_units')->where('code', $data['unit_code'])->value('dimension'), ['mass', 'volume'], true), 422, 'وحدة الخزان يجب أن تكون وحدة وزن أو حجم.');
     }
 
     public function audit(Request $request)

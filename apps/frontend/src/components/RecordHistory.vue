@@ -22,7 +22,7 @@ const props = defineProps<{ api: Api; endpoint: string; id: string }>()
 const history = ref<{ versions: Version[]; decisions: Decision[] }>()
 const error = ref('')
 const loading = ref(false)
-const actions: Record<string, string> = { submit: 'إحالة للمراجعة', approve: 'اعتماد', reject: 'رفض', supersede: 'استبدال بإصدار' }
+const actions: Record<string, string> = { submit: 'إحالة للمراجعة', approve: 'اعتماد', reject: 'رفض', cancel: 'سحب', supersede: 'استبدال بإصدار' }
 const formatter = new Intl.DateTimeFormat('ar-LY', { timeZone: 'Africa/Tripoli', dateStyle: 'medium', timeStyle: 'short' })
 function dateTime(value: string) {
   return formatter.format(new Date(value.replace(' ', 'T') + 'Z'))

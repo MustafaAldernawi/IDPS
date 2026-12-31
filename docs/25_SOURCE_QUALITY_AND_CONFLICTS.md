@@ -13,6 +13,16 @@
 | Metric `total_actual_t` in provisional CSV | Column from extraction | Must verify mapping to total fuel consumption versus reported total before import |
 | Blended vs unblended gasoline | 2025 December shows extra MTBE after refinery stream | Separate stage/product type when reconciling target and actual; avoid double counting |
 
+### Added 2026-12-31 from files supplied by the owner
+
+| Issue | Source / period | Rule for developer |
+|---|---|---|
+| Planned gasoline recipe | Target decks for 2024 and 2026 | 80% reformate, 10% light naphtha, 10% MTBE **by volume**. A planning basis, not a batch limit; do not apply it to tonnes |
+| MTBE consumption | 2024 annual deck, chemicals slide | Prints 970 kg and 0 litres, which repeats the dye and antioxidant rows; the gasoline-pool slide reports 27,148 t. Do not import the chemicals row |
+| Octane-improver target share | 2025 Jan–Aug deck, gasoline slide | Prints 9.89%; 39,840 of 437,145 t is 9.11%. Recalculate, keep the printed value as evidence |
+| Internal electricity generation | 2020 Jan–Aug deck | Steam generators 7,594 and internal total 7,468 disagree. Units are printed as MW for what appears to be energy; confirm MWh |
+| Local distribution | 2020 Jan–Aug deck | Local product leaves by road and by sea; export by sea. Crude of other owners is also exported through the refinery berths |
+
 ## What must be approved before live operations
 
 1. The definitive semantic mapping for all 35 columns and original worksheet cells.

@@ -223,3 +223,18 @@ Production, crude and plans expose scope-filtered revision and decision history.
 - Deployment: serve over HTTPS and set `SESSION_SECURE_COOKIE=true` when TLS ends at a proxy; otherwise the cookie is marked secure only if Laravel itself sees HTTPS.
 - Not done: resetting a forgotten password. It needs a decision, because an administrator who sets a password could sign in as that employee.
 - Verification: 88 of 89 backend tests passed locally; the remaining one requires MySQL 8.4. Frontend lint, 28 tests, typecheck and build passed. Sign-in, refresh, password change and sign-out were checked in a browser with a synthetic user.
+
+## Batch 25 — products, blending, quality release, distribution, utilities and temporary passwords
+
+- Scope: quantities, vessel times and utility production, approved by the owner and recorded in `docs/01_PRODUCT_REQUIREMENTS.md`. No prices, sales, instruments or control.
+- Tanks hold one crude, or one product or imported material. Balances use the Batch 23 rule and now include product receipts, blends and shipments.
+- Blends deduct each component from its tank and add the result to the output tank, on approval. This needs the blend time and every tank; a blend without them stays a document and moves nothing.
+- Quality release: a quantity is released only when every approved specification of the product has a conforming approved sample. Samples must belong to the batch, or to the tank since its last inflow. Missing results or specifications block the release. Released quantities cannot exceed the tank balance or the batch.
+- Shipments cite a release, cannot exceed its remaining quantity, and are refused once new material enters the tank after the release. Local: road, pipeline or sea. Export: sea.
+- Vessel calls record schedule, arrival, start and departure. They do not need approval; every step is audited.
+- Utility production: gas, electricity, steam, distilled, drinking and sea water, each in its own unit. The monthly summary shows the split of crude between units and utilities.
+- Forgotten password: an administrator issues a one-day password with a reason. All sessions end, the employee sees who issued it and must replace it before anything else. Remaining risk: until then the administrator could sign in with it; the audit log and the employee notice are the only evidence.
+- Permissions: `distribution.read/write/approve`, `marine.read/write`. No existing role receives them automatically.
+- MySQL: migration `2026_12_31_240000_create_product_distribution_tables`. Rollback deletes product tanks and their records; back up first. Rerun `scripts/harden_local_mysql.php` after migrating.
+- Not done: comparing the utility share of crude with an approved target, regional demand (the 30% figure), crude export quantities, tonne–volume conversion, and a warning when actual blends depart from the planned recipe.
+- Verification: 99 of 100 backend tests passed locally; the remaining one requires MySQL 8.4. Frontend lint, 34 tests, typecheck and build passed. Migration upgrade, rollback and re-upgrade passed on synthetic data with product tanks. Of five simultaneous releases of 60 t from 100 t one was accepted; of six simultaneous 25 t shipments from 60 t two were. Vessel, shipment, summary and temporary-password screens were checked in a browser with synthetic data.

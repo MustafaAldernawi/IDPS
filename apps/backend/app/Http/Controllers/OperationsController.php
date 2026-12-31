@@ -2,9 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\CrudeMovement;
 use App\Services\Governance;
 use App\Services\MonthlyProduction;
+use App\Services\QualityRelease;
+use App\Services\TankMovement;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -28,6 +29,10 @@ class OperationsController extends Controller
         'crude-receipts' => ['crude_receipts', 'movement.write', 'movement.approve'],
         'tank-transfers' => ['tank_transfers', 'movement.write', 'movement.approve'],
         'tank-measurements' => ['tank_measurements', 'movement.write', 'movement.approve'],
+        'product-receipts' => ['product_receipts', 'movement.write', 'movement.approve'],
+        'quality-releases' => ['quality_releases', 'quality.write', 'quality.approve'],
+        'product-shipments' => ['product_shipments', 'distribution.write', 'distribution.approve'],
+        'utility-outputs' => ['utility_outputs', 'production.write', 'production.approve'],
     ];
 
     /** One approved record per scope and date; a second value must be a revision, not an addition. */
@@ -37,6 +42,7 @@ class OperationsController extends Controller
         'energy-records' => ['carrier_code'],
         'loss-records' => ['category_code'],
         'chemical-records' => ['chemical_code'],
+        'utility-outputs' => ['utility_code'],
         'blend-batches' => ['product_id', 'batch_code'],
     ];
 
@@ -96,7 +102,7 @@ class OperationsController extends Controller
             ->leftJoin('users as actors', 'actors.id', '=', 'audit.actor_id')
             ->where('audit.resource_type', $resource)
             ->whereIn('audit.resource_id', $versions->keys()->all())
-            ->whereIn('audit.action', ['submit', 'approve', 'reject', 'supersede'])
+            ->whereIn('audit.action', ['submit', 'approve', 'reject', 'cancel', 'supersede'])
             ->orderBy('audit.created_at')->orderBy('audit.id')
             ->get(['audit.resource_id', 'audit.action', 'audit.created_at', 'audit.reason', 'actors.name as actor_name']);
 
@@ -117,8 +123,8 @@ class OperationsController extends Controller
     {
         [$table, $permission] = $this->resource($resource);
         abort_unless($request->user(), 401);
-        $movement = isset(CrudeMovement::TABLES[$resource]);
-        $data = $request->validate($movement ? CrudeMovement::rules($resource) : $this->rules($resource));
+        $movement = isset(TankMovement::TABLES[$resource]);
+        $data = $request->validate($movement ? TankMovement::rules($resource) : $this->rules($resource));
         $this->validateScope($request, $data, $permission);
         if ($resource === 'events') {
             return $this->storeEvent($request, $data);
@@ -126,7 +132,11 @@ class OperationsController extends Controller
 
         return DB::transaction(function () use ($request, $resource, $table, $data, $movement): JsonResponse {
             if ($movement) {
-                $data = CrudeMovement::prepare($data);
+                $data = TankMovement::prepare($resource, $data);
+            } elseif ($resource === 'blend-batches') {
+                $data = TankMovement::prepareBlend($data);
+            } elseif ($resource === 'quality-samples') {
+                TankMovement::checkSample($data);
             }
             $children = $data['targets'] ?? $data['components'] ?? [];
             unset($data['targets'], $data['components']);
@@ -139,7 +149,7 @@ class OperationsController extends Controller
                 abort_if($old->status !== 'approved' && $old->created_by !== $request->user()->id, 403, 'Only the author may revise this record.');
                 abort_unless($old->facility_id === $data['facility_id'] && $old->unit_id === ($data['unit_id'] ?? null), 422, 'Revision scope must match original.');
                 // Every movement detail may be corrected: balances count only the approved revision.
-                foreach ($movement ? [] : ['period_month', 'batch_code', 'business_date', 'shift_code', 'unit_code', 'product_id', 'crude_id', 'carrier_code', 'category_code', 'chemical_code', 'parameter_code'] as $dimension) {
+                foreach ($movement ? [] : ['period_month', 'batch_code', 'business_date', 'shift_code', 'unit_code', 'product_id', 'crude_id', 'carrier_code', 'category_code', 'chemical_code', 'parameter_code', 'utility_code'] as $dimension) {
                     if (property_exists($old, $dimension) && ! ($dimension === 'batch_code' && $old->batch_code === null)) {
                         abort_unless(($old->{$dimension} ?? null) === ($data[$dimension] ?? null), 422, 'Correction cannot change the measurement scope: '.$dimension);
                     }
@@ -167,7 +177,7 @@ class OperationsController extends Controller
                     'product_id' => $child['product_id'],
                     'quantity' => $child['quantity'],
                     'unit_code' => $child['unit_code'],
-                ]);
+                ] + ($resource === 'blend-batches' ? ['tank_id' => $child['tank_id'] ?? null] : []));
             }
             Governance::audit($request, 'create', $resource, $id, null, $data, $data['notes'] ?? null);
 
@@ -183,6 +193,7 @@ class OperationsController extends Controller
         return DB::transaction(function () use ($request, $resource, $table, $write, $approve, $id, $action): JsonResponse {
             $row = DB::table($table)->where('id', $id)->lockForUpdate()->first();
             abort_unless($row, 404);
+            TankMovement::lockTanks($resource, $row);
             $permission = in_array($action, ['approve', 'reject', 'cancel'], true) ? $approve : $write;
             $this->validateScope($request, (array) $row, $permission);
             if ($request->has('revision_no')) {
@@ -190,6 +201,11 @@ class OperationsController extends Controller
             }
             if ($resource === 'events') {
                 return $this->transitionEvent($request, $row, $action);
+            }
+            if ($resource === 'quality-releases' && $action === 'cancel') {
+                QualityRelease::withdraw($request, $row);
+
+                return response()->json(['data' => $this->decorate($resource, array_merge((array) $row, ['status' => 'cancelled']))]);
             }
             abort_unless(in_array($action, ['submit', 'approve', 'reject'], true), 422);
             $expected = $action === 'submit' ? 'draft' : 'submitted';
@@ -199,6 +215,9 @@ class OperationsController extends Controller
             } else {
                 abort_if($row->created_by === $request->user()->id, 403, 'An independent reviewer is required.');
                 $request->validate(['reason' => 'required|string|max:2000']);
+            }
+            if ($resource === 'quality-releases' && $action !== 'reject') {
+                QualityRelease::ensureConforms($row);
             }
             $changes = ['status' => match ($action) {
                 'submit' => 'submitted', 'approve' => 'approved', default => 'rejected'
@@ -224,10 +243,17 @@ class OperationsController extends Controller
                     abort_if(DB::table($table)->where('active_scope', $scope)->when($original, fn ($q) => $q->where('id', '!=', $original->id))->exists(), 409, 'An approved target plan already exists for this scope; use a revision.');
                     $changes['active_scope'] = $scope;
                 }
-                if (isset(CrudeMovement::TABLES[$resource])) {
-                    CrudeMovement::ensureNotRepeated($table, $row, $original);
+                if (isset(TankMovement::TABLES[$resource])) {
+                    TankMovement::ensureNotRepeated($table, $row, $original);
                 } elseif (! $original) {
                     $this->ensureSingleApproved($resource, $table, $row);
+                }
+                if ($resource === 'quality-releases') {
+                    QualityRelease::ensureAvailable($row, $original);
+                } elseif ($resource === 'product-shipments') {
+                    QualityRelease::ensureShippable($row, $original);
+                } elseif ($resource === 'blend-batches' && $original) {
+                    QualityRelease::ensureBatchReplaceable($original);
                 }
                 if ($original) {
                     $old = $original;
@@ -332,8 +358,9 @@ class OperationsController extends Controller
             'energy-records' => ['carrier_code' => 'required|string|max:64'],
             'loss-records' => ['category_code' => 'required|string|max:64'],
             'chemical-records' => ['chemical_code' => 'required|string|max:64', 'target_quantity' => ['nullable', 'regex:/^\d{1,14}(\.\d{1,6})?$/']],
-            'quality-samples' => ['product_id' => 'nullable|uuid|exists:product_catalog,id', 'parameter_code' => 'required|string|max:64', 'spec_min' => 'nullable|numeric', 'spec_max' => 'nullable|numeric|gte:spec_min', 'spec_version' => 'nullable|string|max:64'],
-            'blend-batches' => ['batch_code' => 'required|string|max:64', 'product_id' => 'required|uuid|exists:product_catalog,id', 'components' => 'required|array|min:1', 'components.*.product_id' => 'required|uuid|distinct|exists:product_catalog,id', 'components.*.quantity' => ['required', 'regex:/^\d{1,14}(\.\d{1,6})?$/'], 'components.*.unit_code' => 'required|exists:measurement_units,code'],
+            'utility-outputs' => ['utility_code' => 'required|in:gas,electricity,steam,distilled_water,drinking_water,sea_water'],
+            'quality-samples' => ['tank_id' => 'nullable|uuid|exists:tanks,id', 'blend_batch_id' => 'nullable|uuid|exists:blend_batches,id', 'product_id' => 'nullable|uuid|exists:product_catalog,id', 'parameter_code' => 'required|string|max:64', 'spec_min' => 'nullable|numeric', 'spec_max' => 'nullable|numeric|gte:spec_min', 'spec_version' => 'nullable|string|max:64'],
+            'blend-batches' => ['tank_id' => 'nullable|uuid|exists:tanks,id', 'occurred_at' => 'nullable|date|before_or_equal:now', 'components.*.tank_id' => 'nullable|uuid|exists:tanks,id', 'batch_code' => 'required|string|max:64', 'product_id' => 'required|uuid|exists:product_catalog,id', 'components' => 'required|array|min:1', 'components.*.product_id' => 'required|uuid|distinct|exists:product_catalog,id', 'components.*.quantity' => ['required', 'regex:/^\d{1,14}(\.\d{1,6})?$/'], 'components.*.unit_code' => 'required|exists:measurement_units,code'],
             'plans' => ['title' => 'required|string|max:255', 'targets' => 'required|array|min:1', 'targets.*.product_id' => 'required|uuid|distinct|exists:product_catalog,id', 'targets.*.quantity' => ['required', 'regex:/^\d{1,14}(\.\d{1,6})?$/'], 'targets.*.unit_code' => 'required|exists:measurement_units,code'],
             default => [],
         };
@@ -357,7 +384,11 @@ class OperationsController extends Controller
     private function readPermission(Request $request, string $resource): string
     {
         [, $write, $approve] = $this->resource($resource);
-        $candidates = isset(CrudeMovement::TABLES[$resource]) ? ['movement.read', $write, $approve] : ['engineering.read'];
+        $candidates = match (true) {
+            $resource === 'quality-releases' => ['quality.read', $write, $approve, 'distribution.read', 'distribution.write'],
+            isset(TankMovement::TABLES[$resource]) => [explode('.', $write)[0].'.read', $write, $approve],
+            default => ['engineering.read'],
+        };
         foreach ($candidates as $permission) {
             if ($this->hasAnyPermission($request, $permission)) {
                 return $permission;
@@ -453,12 +484,22 @@ class OperationsController extends Controller
                 $record[$kind.'_name'] = $item?->name_ar;
             }
         }
-        if (isset(CrudeMovement::TABLES[$resource])) {
-            return CrudeMovement::names($record);
+        if (isset(TankMovement::TABLES[$resource])) {
+            $record = TankMovement::names($record);
+            if ($resource === 'quality-releases') {
+                $record['remaining_quantity'] = $record['status'] === 'approved' ? QualityRelease::remaining((object) $record) : null;
+                $record['label'] = $record['source_reference'].' · '.$record['product_name'].' · '.$record['tank_name'].' · المتبقي '.($record['remaining_quantity'] ?? '—');
+            }
+
+            return $record;
+        }
+        if (in_array($resource, ['blend-batches', 'quality-samples'], true)) {
+            $record = TankMovement::names($record);
         }
         if ($resource === 'plans') {
             $record['targets'] = DB::table('production_targets')->where('plan_id', $record['id'])->get()->all();
         } elseif ($resource === 'blend-batches') {
+            $record['label'] = $record['batch_code'].' · '.$record['product_name'];
             $record['components'] = DB::table('blend_components')->where('blend_batch_id', $record['id'])->get()->all();
         } elseif ($resource === 'events') {
             $record['revisions'] = DB::table('event_revisions')->where('event_id', $record['id'])->orderBy('revision_no')->get()->all();

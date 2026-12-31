@@ -23,7 +23,7 @@ const target = computed(() => restoring.value?.snapshot ?? { permissions: select
 const base = computed(() => historyRole.value ?? editing.value)
 const added = computed(() => target.value.permissions.filter(code => !base.value?.permissions.includes(code)))
 const removed = computed(() => (base.value?.permissions ?? []).filter(code => !target.value.permissions.includes(code)))
-const conflicts = computed(() => ['production', 'movement', 'planning', 'events', 'quality', 'imports'].filter(area => target.value.permissions.includes(`${area}.write`) && target.value.permissions.includes(`${area}.approve`)))
+const conflicts = computed(() => ['production', 'movement', 'distribution', 'planning', 'events', 'quality', 'imports'].filter(area => target.value.permissions.includes(`${area}.write`) && target.value.permissions.includes(`${area}.approve`)))
 const locked = computed(() => Boolean(editing.value?.held_by_me))
 const departmentName = (id: string | null) => departments.value.find(item => item.id === id)?.name_ar ?? '—'
 const message = (e: unknown, fallback: string) => e instanceof ApiError ? Object.values(e.fields)[0]?.[0] ?? e.message : fallback

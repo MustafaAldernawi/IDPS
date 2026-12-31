@@ -21,6 +21,7 @@ class AuthController extends Controller
         $data = $request->validate(['email' => 'required|email', 'password' => 'required|string']);
         $user = User::where('email', $data['email'])->first();
         abort_unless($user && $user->active && Hash::check($data['password'], $user->password), 401, 'البريد الإلكتروني أو كلمة المرور غير صحيحة.');
+        abort_if($user->password_expires_at?->isPast(), 401, 'انتهت صلاحية كلمة المرور المؤقتة. اطلب من المدير إصدار كلمة جديدة.');
         $token = bin2hex(random_bytes(32));
         $web = ApiIdentity::fromWebClient($request);
         DB::transaction(function () use ($request, $user, $token, $web) {
@@ -76,6 +77,8 @@ class AuthController extends Controller
                 throw ValidationException::withMessages(['current_password' => 'كلمة المرور الحالية غير صحيحة.']);
             }
             $user->password = $data['password'];
+            $user->must_change_password = false;
+            $user->password_expires_at = null;
             $user->save();
             DB::table('api_tokens')->where('user_id', $user->id)->where('token_hash', '!=', $request->attributes->get('token_hash', ''))->delete();
             Governance::audit($request, 'password_changed', 'users', $user->id, null, null);

@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Services\AccessControl;
 use App\Services\Governance;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class UserController extends Controller
 {
@@ -67,6 +69,28 @@ class UserController extends Controller
         });
 
         return response()->json(['data' => $user], 201);
+    }
+
+    /** Shown once and never stored or audited. The employee must replace it before doing anything else. */
+    public function temporaryPassword(Request $request, string $id): JsonResponse
+    {
+        Governance::authorize($request, 'users.manage');
+        AccessControl::denySelf($request, $id);
+        $reason = $request->validate(['reason' => 'required|string|min:10|max:2000'])['reason'];
+        $password = Str::password(16, symbols: false);
+        $expires = now()->addDay();
+        AccessControl::change($request, function () use ($request, $id, $reason, $password, $expires) {
+            $user = User::lockForUpdate()->findOrFail($id);
+            abort_unless($user->active, 422, 'الحساب معطّل. فعّله أولًا.');
+            $user->password = $password;
+            $user->must_change_password = true;
+            $user->password_expires_at = $expires;
+            $user->save();
+            DB::table('api_tokens')->where('user_id', $id)->delete();
+            Governance::audit($request, 'temporary_password_issued', 'users', $id, null, ['password_expires_at' => $expires->toIso8601String()], $reason);
+        });
+
+        return response()->json(['data' => ['temporary_password' => $password, 'expires_at' => $expires->toIso8601String()]]);
     }
 
     public function toggleStatus(Request $request, string $id)
