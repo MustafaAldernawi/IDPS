@@ -82,4 +82,4 @@
 
 ## حالة التجربة
 
-سكربت Mac جُرّب من البداية إلى تسجيل الدخول على نسخة نظيفة، بـPHP 8.4.1 وMySQL 26.10. سكربت Windows لم يُجرّب بعد على جهاز Windows؛ اختباره الآلي في `.github/workflows/windows-setup.yml`.
+سكربت Mac جُرّب من البداية إلى تسجيل الدخول على نسخة نظيفة، بـPHP 8.4.1 وMySQL 26.10. سكربت Windows جُرّب على جهاز Windows نظيف في GitHub، من تثبيت البرامج إلى فتح الصفحة والإيقاف (`.github/workflows/windows-setup.yml`). لم يُجرّب بعد مع Laragon.
