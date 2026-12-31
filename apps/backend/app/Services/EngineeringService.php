@@ -69,7 +69,7 @@ class EngineeringService
         if ($request->filled('product_id')) {
             $actualQuery->where('product_id', $request->input('product_id'));
         }
-        $actuals = $actualQuery->select('facility_id', 'unit_id', 'product_id', 'unit_code')->selectRaw('SUM(quantity) AS quantity, COUNT(quantity) AS observations, MAX(approved_at) AS latest_approval')->groupBy('facility_id', 'unit_id', 'product_id', 'unit_code')->get();
+        $actuals = $actualQuery->get()->groupBy(fn (object $row) => $row->facility_id.'|'.($row->unit_id ?? '').'|'.$row->product_id.'|'.$row->unit_code);
         $plans = $this->facts('production_target_plans', $request)->where('period_month', $period)->get();
         $targets = [];
         foreach ($plans as $plan) {
@@ -82,23 +82,24 @@ class EngineeringService
             }
         }
         $data = [];
-        foreach ($actuals as $actual) {
-            $key = $actual->facility_id.'|'.($actual->unit_id ?? '').'|'.$actual->product_id.'|'.$actual->unit_code;
+        foreach ($actuals as $key => $records) {
+            $actual = $records->first();
+            $total = PeriodTotal::resolve($records);
             $target = $targets[$key] ?? null;
-            $actualQuantity = $actual->observations > 0 ? $actual->quantity : null;
+            $actualQuantity = $total['quantity'];
             $data[] = [
                 'facility_id' => $actual->facility_id, 'unit_id' => $actual->unit_id, 'product_id' => $actual->product_id,
                 'product_code' => DB::table('product_catalog')->where('id', $actual->product_id)->value('code'),
                 'period_month' => $period, 'unit_code' => $actual->unit_code, 'actual' => $actualQuantity, 'target' => $target['target'] ?? null,
                 'variance' => $actualQuantity !== null && $target !== null ? bcsub($actualQuantity, $target['target'], 6) : null,
                 'achievement_pct' => self::percentage($actualQuantity, $target['target'] ?? null), 'plan_id' => $target['plan_id'] ?? null,
-                'status' => $actualQuantity === null ? 'missing_actual' : ($target === null ? 'missing_target' : (bccomp($target['target'], '0', 6) === 0 ? 'zero_target' : 'valid')),
-                'source_status' => 'approved', 'calculation_version' => 'achievement_v1', 'latest_approval' => $actual->latest_approval,
+                'status' => $total['conflict'] ? 'source_conflict' : ($actualQuantity === null ? 'missing_actual' : ($target === null ? 'missing_target' : (bccomp($target['target'], '0', 6) === 0 ? 'zero_target' : 'valid'))),
+                'source_status' => 'approved', 'calculation_version' => 'achievement_v2', 'latest_approval' => $records->max('approved_at'),
             ];
             unset($targets[$key]);
         }
         foreach ($targets as $target) {
-            $data[] = $target + ['product_code' => DB::table('product_catalog')->where('id', $target['product_id'])->value('code'), 'period_month' => $period, 'actual' => null, 'variance' => null, 'achievement_pct' => null, 'status' => 'missing_actual', 'source_status' => 'approved', 'calculation_version' => 'achievement_v1'];
+            $data[] = $target + ['product_code' => DB::table('product_catalog')->where('id', $target['product_id'])->value('code'), 'period_month' => $period, 'actual' => null, 'variance' => null, 'achievement_pct' => null, 'status' => 'missing_actual', 'source_status' => 'approved', 'calculation_version' => 'achievement_v2'];
         }
 
         $data = $this->mergeMonthlyComparison($request, $period, $data);
@@ -116,7 +117,7 @@ class EngineeringService
         $period = $request->input('period_month', now('Africa/Tripoli')->format('Y-m'));
         $scope = ['facility_id' => $request->input('facility_id'), 'unit_id' => $request->input('unit_id'), 'period_month' => $period];
         $data = [
-            ['code' => 'PRODUCTION_TARGET_ACHIEVEMENT', 'value' => null, 'unit' => 'percent', 'status' => 'product_scope_required', 'reason' => 'Aggregate product/stream grouping requires engineering signoff. Use per-product comparison.', 'calculation_version' => 'achievement_v1'],
+            ['code' => 'PRODUCTION_TARGET_ACHIEVEMENT', 'value' => null, 'unit' => 'percent', 'status' => 'product_scope_required', 'reason' => 'Aggregate product/stream grouping requires engineering signoff. Use per-product comparison.', 'calculation_version' => 'achievement_v2'],
             ['code' => 'SPECIFIC_ENERGY_CONSUMPTION', 'value' => null, 'unit' => 'GJ/t', 'status' => 'definition_pending', 'reason' => 'Approved LHV/HHV and electricity conversion factors are required.', 'calculation_version' => null],
             ['code' => 'REFINERY_LOSS_RATE', 'value' => null, 'unit' => 'percent', 'status' => 'definition_pending', 'reason' => 'Loss scope and denominator require engineering approval.', 'calculation_version' => null],
         ];
@@ -476,7 +477,7 @@ class EngineeringService
                 continue;
             }
             $key = $fact->facility_id.'|'.$product->id.'|'.$fact->unit_code;
-            $grouped[$key] ??= ['facility_id' => $fact->facility_id, 'unit_id' => null, 'product_id' => $product->id, 'product_code' => $product->code, 'period_month' => $period, 'unit_code' => $fact->unit_code, 'actual' => null, 'target' => null, 'plan_id' => null, 'source_observation_ids' => [], 'source_status' => 'approved', 'calculation_version' => 'achievement_v1'];
+            $grouped[$key] ??= ['facility_id' => $fact->facility_id, 'unit_id' => null, 'product_id' => $product->id, 'product_code' => $product->code, 'period_month' => $period, 'unit_code' => $fact->unit_code, 'actual' => null, 'target' => null, 'plan_id' => null, 'source_observation_ids' => [], 'source_status' => 'approved', 'calculation_version' => 'achievement_v2'];
             $measure = $fact->actual_or_target;
             if (! in_array($measure, ['actual', 'target'], true)) {
                 continue;
@@ -492,6 +493,7 @@ class EngineeringService
             foreach ($data as $index => $entered) {
                 if ($entered['facility_id'] === $row['facility_id'] && empty($entered['unit_id']) && $entered['product_id'] === $row['product_id'] && $entered['unit_code'] === $row['unit_code']) {
                     $existing = $index;
+                    $row['source_conflict'] = ($row['source_conflict'] ?? false) || $entered['status'] === 'source_conflict';
                     foreach (['actual', 'target'] as $measure) {
                         if ($entered[$measure] !== null && $row[$measure] !== null && bccomp($entered[$measure], $row[$measure], 6) !== 0) {
                             $row['source_conflict'] = true;
@@ -522,7 +524,7 @@ class EngineeringService
 
     private function monthlyFacts(Request $request): Builder
     {
-        $query = DB::table('monthly_observations')->where('status', 'approved')->where('report_status', 'actual')->whereExists(function (Builder $q) use ($request): void {
+        $query = DB::table('monthly_observations')->whereNull('production_record_id')->where('status', 'approved')->where('report_status', 'actual')->whereExists(function (Builder $q) use ($request): void {
             $q->selectRaw('1')->from('user_roles as ur')->join('role_permissions as rp', 'rp.role_id', '=', 'ur.role_id')->join('permissions as p', 'p.id', '=', 'rp.permission_id')->where('ur.user_id', $request->user()->id)->where('p.code', 'engineering.read')->whereNull('ur.unit_id')->where(fn (Builder $s) => $s->whereNull('ur.facility_id')->orWhereColumn('ur.facility_id', 'monthly_observations.facility_id'));
         });
         if ($request->filled('facility_id')) {
@@ -640,13 +642,33 @@ class EngineeringService
         if ($field !== null) {
             $typed->where($field, $item);
         }
-        $entered = $this->sum($typed);
+        [$entered, $conflict] = $this->enteredTotal($typed, $table === 'crude_feed_records' ? 'crude_id' : 'category_code');
+        if ($conflict) {
+            return null;
+        }
         if ($request->filled('unit_id')) {
             return $entered;
         }
         $history = $this->sum($this->monthlyFacts($request)->where('period_month', $period)->where('unit_code', 't')->where('metric_code', $metric)->where('item_code', $item)->where('actual_or_target', 'actual'));
 
         return $this->singleSourceTotal($entered, $history);
+    }
+
+    /** @return array{0: ?string, 1: bool} total across items, and whether any item has conflicting records */
+    private function enteredTotal(Builder $query, string $dimension): array
+    {
+        $sum = null;
+        foreach ($query->get()->groupBy($dimension) as $rows) {
+            $total = PeriodTotal::resolve($rows);
+            if ($total['conflict']) {
+                return [null, true];
+            }
+            if ($total['quantity'] !== null) {
+                $sum = bcadd($sum ?? '0', $total['quantity'], 6);
+            }
+        }
+
+        return [$sum, false];
     }
 
     private function singleSourceTotal(?string $entered, ?string $imported): ?string
@@ -661,7 +683,10 @@ class EngineeringService
     private function fuelTotal(Request $request, string $period): ?string
     {
         $carriers = ['FUEL_GAS', 'FUEL_OIL', 'LPG', 'DIESEL', 'HFO', 'HEAVY_FUEL_OIL'];
-        $entered = $this->sum($this->facts('energy_consumptions', $request)->where('period_month', $period)->where('unit_code', 't')->whereIn('carrier_code', $carriers));
+        [$entered, $conflict] = $this->enteredTotal($this->facts('energy_consumptions', $request)->where('period_month', $period)->where('unit_code', 't')->whereIn('carrier_code', $carriers), 'carrier_code');
+        if ($conflict) {
+            return null;
+        }
         if ($request->filled('unit_id')) {
             return $entered;
         }
@@ -673,11 +698,15 @@ class EngineeringService
     /** All carriers declared by an approved definition must be observed; missing is never zero. */
     private function energyTotal(Request $request, string $period, string $definitionId): array
     {
-        $entered = $this->facts('energy_consumptions', $request)->where('period_month', $period)->select('carrier_code', 'unit_code')->selectRaw('SUM(quantity) AS quantity, COUNT(quantity) AS observed')->groupBy('carrier_code', 'unit_code')->get();
+        $entered = $this->facts('energy_consumptions', $request)->where('period_month', $period)->get()->groupBy(fn (object $row) => $row->carrier_code.'|'.$row->unit_code);
         $quantities = [];
-        foreach ($entered as $row) {
-            if ($row->observed > 0) {
-                $quantities[$row->carrier_code.'|'.$row->unit_code] = $row->quantity;
+        foreach ($entered as $key => $rows) {
+            $total = PeriodTotal::resolve($rows);
+            if ($total['conflict']) {
+                return [null, 'source_conflict'];
+            }
+            if ($total['quantity'] !== null) {
+                $quantities[$key] = $total['quantity'];
             }
         }
         if (! $request->filled('unit_id')) {

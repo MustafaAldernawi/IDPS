@@ -188,3 +188,14 @@ Production, crude and plans expose scope-filtered revision and decision history.
 - Verification: all 60 backend tests passed on MySQL 8.4 in GitHub Actions run 52954833737 (59 of 60 locally on MySQL 26.10, where the version check cannot pass). Upgrade, rollback and re-upgrade kept 10 roles and 62 grants. Frontend lint, 22 tests, typecheck and build passed. Edit, restore, transfer and mobile layout were checked in a browser against synthetic accounts.
 - CI: removed the Windows-only Python path from `phpunit.xml`; `IDPS_PYTHON` now comes from the environment file (default `python`), and the application job installs Python and openpyxl.
 - Not done: splitting energy, losses and chemicals out of `production.write`/`production.approve`.
+
+## Batch 22 — source consistency fixes
+
+- Totals: one total per scope and month. Daily and shift records are detail and are no longer added to an approved monthly record. Repeated or contradictory records return `source_conflict` with no quantity. A second approved record for the same scope and date is refused; corrections must be revisions.
+- Imports: `available_at` is set to the approval time when it was unknown. Staged facts keep a null value, so retrospective research training is unchanged.
+- Known limit: approved training on 2021–2023 stays `not_ready`. Point-in-time rules exclude values approved after the month they would predict. Changing this needs a scientific decision.
+- Form records: an approved facility-level monthly production record in tonnes is published to `monthly_observations` and follows its revisions. Daily, shift and unit records are not rolled up. Imported facts take precedence; a different entered value blocks approved datasets and scheduled retraining.
+- `blend_batches.batch_code` is stored and required. Operational lists return catalog names.
+- MySQL: migration `2026_12_31_220000_link_production_records_to_monthly_observations`, with backfill. Rollback removes published copies only, and fails if a forecast evaluation already cites one.
+- Verification: 75 of 76 backend tests passed locally; the remaining one requires MySQL 8.4. Upgrade, rollback and re-upgrade were checked on synthetic existing data. Frontend lint, 22 tests, typecheck and build passed.
+- Not done: a month with only some daily records is still compared with the full monthly target, without a partial-coverage warning.

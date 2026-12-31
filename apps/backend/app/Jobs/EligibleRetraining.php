@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Http\Controllers\AiController;
 use App\Models\User;
 use App\Services\Governance;
+use App\Services\MonthlyProduction;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -58,6 +59,9 @@ class EligibleRetraining implements ShouldQueue
                 $observations = DB::table('monthly_observations')->where('facility_id', $policy->facility_id)->where('metric_code', 'product')->where('item_code', $policy->product_code)->where('actual_or_target', 'actual')->where('report_status', 'actual')->where('unit_code', 't')->where('status', 'approved')->whereNotNull('quantity')->whereNotNull('available_at')->whereNotNull('approved_at')->whereNotNull('approved_by')->where('available_at', '<=', now('UTC'))->where('approved_at', '<=', now('UTC'))->where('period_month', '<', $period)->orderBy('period_month')->get();
                 if ($observations->count() < max(36, (int) $policy->min_training_months) || $observations->pluck('period_month')->unique()->count() !== $observations->count()) {
                     return $record('insufficient_training_data', 'coverage_or_duplicate');
+                }
+                if (MonthlyProduction::conflicts($policy->facility_id, $policy->product_code) !== []) {
+                    return $record('not_ready', 'source_conflict');
                 }
                 $periods = $observations->pluck('period_month')->all();
                 foreach (array_slice($periods, 1) as $index => $current) {

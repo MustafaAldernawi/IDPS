@@ -78,10 +78,14 @@ class ImportController extends Controller
                 abort_if($observation->created_by === $request->user()->id, 403, 'Revision author cannot approve own fact');
                 $duplicate = DB::table('monthly_observations')->where('facility_id', $observation->facility_id)->where('period_month', $observation->period_month)->where('metric_code', $observation->metric_code)->where('item_code', $observation->item_code)->where('actual_or_target', $observation->actual_or_target)->where('report_status', $observation->report_status)->where('status', 'approved')->lockForUpdate()->first();
                 if ($duplicate) {
-                    abort_unless($observation->supersedes_id === $duplicate->id, 409, 'Approved fact already exists; explicit revision required');
+                    abort_unless($observation->supersedes_id === $duplicate->id || $duplicate->production_record_id !== null, 409, 'Approved fact already exists; explicit revision required');
                     DB::table('monthly_observations')->where('id', $duplicate->id)->update(['status' => 'superseded']);
+                    if ($observation->supersedes_id === null) {
+                        DB::table('monthly_observations')->where('id', $observation->id)->update(['supersedes_id' => $duplicate->id]);
+                        Governance::audit($request, 'superseded', 'monthly_observations', $duplicate->id, ['status' => 'approved'], ['status' => 'superseded', 'replacement_id' => $observation->id], $data['reason']);
+                    }
                 }
-            } $query->update(['status' => 'approved', 'approved_at' => now(), 'approved_by' => $request->user()->id]);
+            } $query->update(['status' => 'approved', 'approved_at' => now(), 'approved_by' => $request->user()->id, 'available_at' => DB::raw('COALESCE(available_at, approved_at)')]);
             DB::table('import_batches')->where('id', $id)->update(['status' => 'reviewed', 'lock_version' => $batch->lock_version + 1]);
             DB::table('approval_actions')->insert(['id' => (string) Str::uuid(), 'resource_type' => 'import_batches', 'resource_id' => $id, 'actor_id' => $request->user()->id, 'action' => 'approved', 'reason' => $data['reason'], 'created_at' => now()]);
             Governance::audit($request, 'approved', 'import_batches', $id, ['status' => $batch->status], ['approved_count' => $observations->count()], $data['reason']);
@@ -140,6 +144,7 @@ class ImportController extends Controller
             $old = DB::table('monthly_observations')->where('id', $id)->lockForUpdate()->first();
             abort_unless($old, 404);
             abort_unless($old->status === 'approved', 409, 'Only approved facts have correction revisions');
+            abort_if($old->production_record_id !== null, 409, 'هذه القيمة من سجل الإنتاج. صحّحها من شاشة سجل الإنتاج.');
             $originalRow = DB::table('import_rows')->find($old->import_row_id);
             $rowId = (string) Str::uuid();
             $newId = (string) Str::uuid();

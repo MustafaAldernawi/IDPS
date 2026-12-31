@@ -37,7 +37,7 @@ class ImportTest extends TestCase
         $this->actingAs($writer)->postJson('/api/v1/imports/'.$id.'/approve', ['reason' => 'Independent engineering review', 'lock_version' => 1])->assertForbidden();
         $this->actingAs($reviewer)->getJson('/api/v1/imports/'.$id.'/preview')->assertOk();
         $this->actingAs($reviewer)->postJson('/api/v1/imports/'.$id.'/approve', ['reason' => 'Synthetic test reviewed independently', 'lock_version' => 1])->assertOk()->assertJsonPath('data.approved_count', 2);
-        $this->assertDatabaseHas('monthly_observations', ['status' => 'approved', 'approved_by' => $reviewer->id, 'available_at' => null]);
+        $this->assertSame(2, DB::table('monthly_observations')->where('status', 'approved')->where('approved_by', $reviewer->id)->whereColumn('available_at', 'approved_at')->count());
         $this->actingAs($reviewer)->postJson('/api/v1/imports/'.$id.'/approve', ['reason' => 'Stale review must be rejected', 'lock_version' => 1])->assertConflict();
     }
 

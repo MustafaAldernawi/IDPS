@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Governance;
+use App\Services\MonthlyProduction;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -23,6 +24,16 @@ class OperationsController extends Controller
         'blend-batches' => ['blend_batches', 'quality.write', 'quality.approve'],
         'plans' => ['production_target_plans', 'planning.write', 'planning.approve'],
         'events' => ['operational_events', 'events.write', 'events.approve'],
+    ];
+
+    /** One approved record per scope and date; a second value must be a revision, not an addition. */
+    private const UNIQUE_DIMENSIONS = [
+        'production-records' => ['product_id'],
+        'crude-feed-records' => ['crude_id'],
+        'energy-records' => ['carrier_code'],
+        'loss-records' => ['category_code'],
+        'chemical-records' => ['chemical_code'],
+        'blend-batches' => ['product_id', 'batch_code'],
     ];
 
     public function index(Request $request, string $resource): JsonResponse
@@ -119,8 +130,8 @@ class OperationsController extends Controller
                 abort_unless($old && in_array($old->status, ['approved', 'draft', 'rejected'], true), 409, 'Record cannot be revised in its current state.');
                 abort_if($old->status !== 'approved' && $old->created_by !== $request->user()->id, 403, 'Only the author may revise this record.');
                 abort_unless($old->facility_id === $data['facility_id'] && $old->unit_id === ($data['unit_id'] ?? null), 422, 'Revision scope must match original.');
-                foreach (['period_month', 'business_date', 'shift_code', 'unit_code', 'product_id', 'crude_id', 'carrier_code', 'category_code', 'chemical_code', 'parameter_code'] as $dimension) {
-                    if (property_exists($old, $dimension)) {
+                foreach (['period_month', 'batch_code', 'business_date', 'shift_code', 'unit_code', 'product_id', 'crude_id', 'carrier_code', 'category_code', 'chemical_code', 'parameter_code'] as $dimension) {
+                    if (property_exists($old, $dimension) && ! ($dimension === 'batch_code' && $old->batch_code === null)) {
                         abort_unless(($old->{$dimension} ?? null) === ($data[$dimension] ?? null), 422, 'Correction cannot change the measurement scope: '.$dimension);
                     }
                 }
@@ -204,6 +215,9 @@ class OperationsController extends Controller
                     abort_if(DB::table($table)->where('active_scope', $scope)->when($original, fn ($q) => $q->where('id', '!=', $original->id))->exists(), 409, 'An approved target plan already exists for this scope; use a revision.');
                     $changes['active_scope'] = $scope;
                 }
+                if (! $original) {
+                    $this->ensureSingleApproved($resource, $table, $row);
+                }
                 if ($original) {
                     $old = $original;
                     $oldChanges = ['status' => 'superseded'];
@@ -216,11 +230,28 @@ class OperationsController extends Controller
             }
             DB::table($table)->where('id', $id)->update($changes);
             $after = array_merge((array) $row, $changes);
+            if ($action === 'approve' && $resource === 'production-records') {
+                MonthlyProduction::publish((object) $after, $original);
+            }
             Governance::audit($request, $action, $resource, $id, (array) $row, $after, $request->input('reason'));
             $this->outbox($resource.':'.$id.':'.$row->revision_no.':'.$action, 'measurement.'.$action, ['resource' => $resource, 'record_id' => $id]);
 
             return response()->json(['data' => $this->decorate($resource, $after)]);
         });
+    }
+
+    private function ensureSingleApproved(string $resource, string $table, object $row): void
+    {
+        $dimensions = self::UNIQUE_DIMENSIONS[$resource] ?? null;
+        if ($dimensions === null || ($resource === 'blend-batches' && $row->batch_code === null)) {
+            return;
+        }
+        DB::table('facilities')->where('id', $row->facility_id)->lockForUpdate()->first();
+        $query = DB::table($table)->where('status', 'approved');
+        foreach (['facility_id', 'unit_id', 'period_month', 'business_date', 'shift_code', 'unit_code', ...$dimensions] as $column) {
+            $query->where($column, $row->{$column});
+        }
+        abort_if($query->exists(), 409, 'يوجد سجل معتمد لنفس الفترة والنطاق. صحّحه بمراجعة تصحيحية بدل اعتماد سجل ثانٍ.');
     }
 
     /** Limit all domain reads by the same facility/unit scope used for writes. */
@@ -290,7 +321,7 @@ class OperationsController extends Controller
             'loss-records' => ['category_code' => 'required|string|max:64'],
             'chemical-records' => ['chemical_code' => 'required|string|max:64', 'target_quantity' => ['nullable', 'regex:/^\d{1,14}(\.\d{1,6})?$/']],
             'quality-samples' => ['product_id' => 'nullable|uuid|exists:product_catalog,id', 'parameter_code' => 'required|string|max:64', 'spec_min' => 'nullable|numeric', 'spec_max' => 'nullable|numeric|gte:spec_min', 'spec_version' => 'nullable|string|max:64'],
-            'blend-batches' => ['product_id' => 'required|uuid|exists:product_catalog,id', 'components' => 'required|array|min:1', 'components.*.product_id' => 'required|uuid|distinct|exists:product_catalog,id', 'components.*.quantity' => ['required', 'regex:/^\d{1,14}(\.\d{1,6})?$/'], 'components.*.unit_code' => 'required|exists:measurement_units,code'],
+            'blend-batches' => ['batch_code' => 'required|string|max:64', 'product_id' => 'required|uuid|exists:product_catalog,id', 'components' => 'required|array|min:1', 'components.*.product_id' => 'required|uuid|distinct|exists:product_catalog,id', 'components.*.quantity' => ['required', 'regex:/^\d{1,14}(\.\d{1,6})?$/'], 'components.*.unit_code' => 'required|exists:measurement_units,code'],
             'plans' => ['title' => 'required|string|max:255', 'targets' => 'required|array|min:1', 'targets.*.product_id' => 'required|uuid|distinct|exists:product_catalog,id', 'targets.*.quantity' => ['required', 'regex:/^\d{1,14}(\.\d{1,6})?$/'], 'targets.*.unit_code' => 'required|exists:measurement_units,code'],
             default => [],
         };
@@ -390,6 +421,13 @@ class OperationsController extends Controller
 
     private function decorate(string $resource, array $record): array
     {
+        foreach (['product' => 'product_catalog', 'crude' => 'crude_catalog'] as $kind => $catalog) {
+            if (! empty($record[$kind.'_id'])) {
+                $item = DB::table($catalog)->where('id', $record[$kind.'_id'])->first(['code', 'name_ar']);
+                $record[$kind.'_code'] = $item?->code;
+                $record[$kind.'_name'] = $item?->name_ar;
+            }
+        }
         if ($resource === 'plans') {
             $record['targets'] = DB::table('production_targets')->where('plan_id', $record['id'])->get()->all();
         } elseif ($resource === 'blend-batches') {

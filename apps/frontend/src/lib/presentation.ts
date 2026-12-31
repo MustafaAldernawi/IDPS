@@ -1,6 +1,7 @@
 export const labels: Record<string, string> = {
   email: 'البريد الإلكتروني', active: 'مفعّل', user_id: 'المستخدم', role_id: 'الدور', stage: 'مرحلة المنتج', dimension: 'البعد الفيزيائي', display_symbol: 'رمز العرض', comparisons: 'الفعلي والمستهدف', kpis: 'مؤشرات الأداء', data_status: 'حالة البيانات', generated_at: 'تاريخ التقرير', period_month: 'شهر التقرير', source_status: 'اعتماد المصدر', result_json: 'نتائج التقييم', evaluation_json: 'نتائج التقييم المستقل',
   title: 'عنوان الخطة', crude_id: 'الخام', crude_code: 'الخام', carrier_code: 'حامل الطاقة', category_code: 'تصنيف الفاقد', chemical_code: 'المادة الكيميائية', parameter_code: 'خاصية الاختبار', batch_code: 'دفعة الخلط', event_type: 'نوع الحدث', known_at: 'وقت المعرفة', components: 'مكونات الخلط', targets: 'المستهدفات', spec_version: 'إصدار المواصفة', spec_min: 'الحد الأدنى', spec_max: 'الحد الأعلى',
+  product_name: 'المنتج', crude_name: 'الخام', production_record_id: 'سجل الإنتاج',
   id: 'المعرف', name: 'الاسم', name_ar: 'الاسم', code: 'الرمز', status: 'الحالة', period: 'الفترة', business_date: 'تاريخ العمل',
   product_code: 'المنتج', metric_code: 'المقياس', item_code: 'الصنف', quantity: 'الكمية', unit_code: 'الوحدة', actual_or_target: 'نوع القياس',
   source_reference: 'مرجع المصدر', source_file_id: 'معرف المصدر', revision_no: 'المراجعة', revision: 'المراجعة', created_at: 'تاريخ التسجيل',
@@ -22,7 +23,7 @@ export const states: Record<string, string> = {
   semi_actual: 'شبه فعلي', cumulative: 'تراكمي', monthly: 'شهري', month: 'شهري', daily: 'يومي', shift: 'وردية',
   statistical_baseline: 'خط أساس إحصائي', engineering_baseline: 'خط أساس هندسي', ml_model: 'نموذج تعلم آلي', scenario_estimate: 'سيناريو افتراضي',
   unavailable: 'غير متاح', insufficient_data: 'بيانات غير كافية', planned: 'مخطط', unplanned: 'غير مخطط', trip: 'توقف مفاجئ',
-  pending_review: 'بانتظار التعريف الهندسي', definition_pending: 'تعريف المؤشر قيد الاعتماد', product_scope_required: 'يلزم نطاق منتج معتمد', missing_actual: 'الفعلي غير متاح', missing_target: 'المستهدف غير متاح', zero_target: 'المستهدف صفر — النسبة غير معرفة', valid: 'صالح ضمن النطاق', approved_only: 'معتمد فقط', missing_or_zero_denominator: 'المقام مفقود أو صفر', mass: 'كتلة', volume: 'حجم', energy: 'طاقة', time: 'زمن', ratio: 'نسبة', quality: 'جودة',
+  pending_review: 'بانتظار التعريف الهندسي', definition_pending: 'تعريف المؤشر قيد الاعتماد', product_scope_required: 'يلزم نطاق منتج معتمد', source_conflict: 'تعارض بين السجلات — يحتاج مراجعة', missing_actual: 'الفعلي غير متاح', missing_target: 'المستهدف غير متاح', zero_target: 'المستهدف صفر — النسبة غير معرفة', valid: 'صالح ضمن النطاق', approved_only: 'معتمد فقط', missing_or_zero_denominator: 'المقام مفقود أو صفر', mass: 'كتلة', volume: 'حجم', energy: 'طاقة', time: 'زمن', ratio: 'نسبة', quality: 'جودة',
 }
 export function display(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—'

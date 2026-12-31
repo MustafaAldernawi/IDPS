@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Jobs\PredictForecast;
 use App\Jobs\TrainCandidate;
 use App\Services\Governance;
+use App\Services\MonthlyProduction;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
@@ -71,6 +72,8 @@ return array_map($sort, $value);
         abort_if($observations->isEmpty(), 422, 'No eligible monthly source observations');
         abort_if($observations->pluck('period_month')->unique()->count() !== $observations->count(), 422, 'Ambiguous source revisions require reconciliation before a snapshot');
         if ($data['mode'] === 'approved') {
+            $conflicts = MonthlyProduction::conflicts($facility, $data['product_code']);
+            abort_if($conflicts !== [], 422, 'سجل الإنتاج يختلف عن البيانات المستوردة في: '.implode('، ', $conflicts).'. راجع الفرق قبل إنشاء المجموعة.');
             abort_if($observations->contains(fn ($row) => ! $row->approved_at || ! $row->approved_by), 422, 'Missing authenticated source approval');
         }
         $rows = self::rows($observations);

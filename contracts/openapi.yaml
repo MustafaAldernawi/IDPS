@@ -597,6 +597,30 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ProductionRecord'}
         '422': {$ref: '#/components/responses/Invalid'}
+  /blend-batches:
+    post:
+      tags: [Production]
+      summary: Create a draft blend batch identified by its batch code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facility_id, batch_code, product_id, period_month, quantity, unit_code, source_reference, available_at, components]
+              properties:
+                facility_id: {type: string, format: uuid}
+                batch_code: {type: string, maxLength: 64}
+                product_id: {type: string, format: uuid}
+                period_month: {type: string, pattern: '^[0-9]{4}-[0-9]{2}$'}
+                quantity: {type: [string, 'null']}
+                unit_code: {type: string}
+                source_reference: {type: string, maxLength: 500}
+                available_at: {type: string, format: date-time}
+                components: {type: array, minItems: 1, items: {type: object}}
+      responses:
+        '201': {description: Draft batch}
+        '422': {$ref: '#/components/responses/Invalid'}
   /production-records/{record_id}/approve:
     post:
       tags: [Production]
