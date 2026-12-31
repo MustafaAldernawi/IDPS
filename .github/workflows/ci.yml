@@ -22,6 +22,10 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: apps/frontend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install openpyxl
       - run: composer install --no-interaction --prefer-dist
         working-directory: apps/backend
       - run: cp .env.example .env.testing && php artisan key:generate --env=testing

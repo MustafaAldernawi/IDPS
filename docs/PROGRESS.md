@@ -186,4 +186,5 @@ Production, crude and plans expose scope-filtered revision and decision history.
 - MySQL: migration `2026_12_31_210000_create_departments_and_role_versions` adds `departments`, `role_versions`, `users.department_id` and role metadata. Rerun `scripts/harden_local_mysql.php` after migrating so the runtime account can use the new tables.
 - The seeder and `idps:bootstrap-local` no longer undo role edits or removed assignments.
 - Verification: backend 62 of 63 tests passed on a temporary MySQL 26.10 server; the remaining test requires MySQL 8.4 and was not satisfied locally. Upgrade, rollback and re-upgrade kept 10 roles and 62 grants. Frontend lint, 22 tests, typecheck and build passed. Edit, restore, transfer and mobile layout were checked in a browser against synthetic accounts.
+- CI: removed the Windows-only Python path from `phpunit.xml`; `IDPS_PYTHON` now comes from the environment file (default `python`), and the application job installs Python and openpyxl.
 - Not done: splitting energy, losses and chemicals out of `production.write`/`production.approve`.
