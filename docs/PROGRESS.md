@@ -332,3 +332,17 @@ Production, crude and plans expose scope-filtered revision and decision history.
 - Access: whoever can open the daily report can print it, without `reports.export`; every print is in the audit log. Recording needs `planning.write` or one of the three daily approval permissions.
 - API: `GET /daily-report/pdf`, `POST /daily-report/dispatches`, `POST /daily-report/dispatches/{id}/cancel`.
 - MySQL: migration `2026_12_31_290000_create_daily_report_dispatches`. Rollback deletes the log; back up first. Then run `scripts/harden_local_mysql.php`.
+
+## Batch 33 — three states of an export quantity
+
+- A quantity for export passes through three states in order: «جاهز للتصدير» (quality approved it), «مفرج عنه ولم يُشحن» (agreed with a buyer, waiting for the ship), «شُحن». A tonne is in one state only, so ready + agreed + shipped always equals what quality approved.
+- New screen «الإفراج للتصدير»: quantity, buyer, document number, quality approval, and the ship if known. No prices. `distribution.write` enters it and `distribution.approve` approves it; no new permission.
+- The quality screen is renamed from «إفراج الجودة» to «اعتماد الجودة». Labels only: the table, the API path and the permissions keep their names.
+- Every new export shipment names its export release and cannot exceed what is left in it. Local distribution still ships directly from the ready quantity and cannot take an agreed one. A quality approval cannot be withdrawn while an unshipped agreement depends on it.
+- Cancelling an export release returns only the unshipped rest to ready. Exports recorded before this batch have no export release and can still be corrected.
+- The daily report and the detailed PDF show both columns. This replaces the single column of batch 32; versions approved before keep that single figure as it was approved.
+- Unconfirmed: that the agreed quantity leaves the paper's «الجاهز للتصدير». If the refinery says otherwise, only `DailyReport::ready()` changes.
+- The daily report page shows an estimated ullage in days beside the typed one, for comparison only. It is not saved, approved or printed until the refinery confirms its formula.
+- Also fixed: record tables no longer widen the page on phones.
+- API: `/export-allocations` with the same operations as the other records, `allocation_id` on `/product-shipments`, `allocated` per product in `GET /daily-report`, `allocations` in `GET /movement-summary`.
+- MySQL: migration `2026_12_31_300000_create_export_allocations`. Rollback deletes the export releases and their links; back up first. Then run `scripts/harden_local_mysql.php`.

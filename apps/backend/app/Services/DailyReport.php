@@ -240,16 +240,25 @@ class DailyReport
     }
 
     /**
-     * Released by quality and not shipped by the end of the day, per product.
+     * Two separate states at the end of the day, per product: approved by quality and free (ready),
+     * and agreed for export but not shipped (allocated). A tonne is only ever in one of them.
      *
-     * @return array<string, string>
+     * @return array<string, array{ready: string, allocated: string}>
      */
     private function ready(string $facility, string $until): array
     {
-        $shipped = DB::table('product_shipments')->where('facility_id', $facility)->where('status', 'approved')->where('occurred_at', '<=', $until)->groupBy('release_id')->selectRaw('release_id, SUM(quantity) AS quantity')->pluck('quantity', 'release_id');
+        $shipped = fn (string $column): Collection => DB::table('product_shipments')->where('facility_id', $facility)->where('status', 'approved')->where('occurred_at', '<=', $until)->whereNotNull($column)->groupBy($column)->selectRaw($column.', SUM(quantity) AS quantity')->pluck('quantity', $column);
+        [$released, $exported] = [$shipped('release_id'), $shipped('allocation_id')];
         $ready = [];
         foreach ($this->approved('quality_releases', $facility)->where('occurred_at', '<=', $until)->get() as $release) {
-            $ready[$release->product_id] = bcadd($ready[$release->product_id] ?? '0', bcsub($release->quantity, (string) ($shipped[$release->id] ?? '0'), 6), 6);
+            $ready[$release->product_id] ??= ['ready' => '0', 'allocated' => '0'];
+            $ready[$release->product_id]['ready'] = bcadd($ready[$release->product_id]['ready'], bcsub($release->quantity, (string) ($released[$release->id] ?? '0'), 6), 6);
+        }
+        foreach ($this->approved('export_allocations', $facility)->where('occurred_at', '<=', $until)->get() as $allocation) {
+            $ready[$allocation->product_id] ??= ['ready' => '0', 'allocated' => '0'];
+            $left = bcsub($allocation->quantity, (string) ($exported[$allocation->id] ?? '0'), 6);
+            $ready[$allocation->product_id]['ready'] = bcsub($ready[$allocation->product_id]['ready'], $left, 6);
+            $ready[$allocation->product_id]['allocated'] = bcadd($ready[$allocation->product_id]['allocated'], $left, 6);
         }
 
         return $ready;
@@ -259,7 +268,7 @@ class DailyReport
      * The printed rows, then any other product that was produced or is in a tank, so nothing recorded is left out.
      *
      * @param  array<string, array<string, mixed>>  $stocks
-     * @param  array<string, string>  $ready
+     * @param  array<string, array{ready: string, allocated: string}>  $ready
      * @return list<array<string, mixed>>
      */
     private function products(Collection $produced, array $stocks, array $ready): array
@@ -272,7 +281,7 @@ class DailyReport
     /**
      * @param  list<string>  $codes
      * @param  array<string, array<string, mixed>>  $stocks
-     * @param  array<string, string>  $ready
+     * @param  array<string, array{ready: string, allocated: string}>  $ready
      * @return list<array<string, mixed>>
      */
     private function productRows(array $codes, Collection $produced, array $stocks, array $ready): array
@@ -283,7 +292,7 @@ class DailyReport
             $product = $catalog->get($code);
             $total = $product === null ? null : $produced->get($product->id);
 
-            return ['code' => $code, 'name_ar' => $product?->name_ar, 'produced' => $total['quantity'] ?? null, 'produced_status' => self::status($total), 'ready' => $ready[$product?->id] ?? null]
+            return ['code' => $code, 'name_ar' => $product?->name_ar, 'produced' => $total['quantity'] ?? null, 'produced_status' => self::status($total), 'ready' => $ready[$product?->id]['ready'] ?? null, 'allocated' => $ready[$product?->id]['allocated'] ?? null]
                 + ($stocks[$product?->id] ?? self::noTanks());
         }, $codes);
     }
@@ -496,7 +505,7 @@ class DailyReport
     private function pending(string $facility, string $date): int
     {
         return array_sum(array_map(fn (string $table) => DB::table($table)->where('facility_id', $facility)->where('business_date', $date)->whereIn('status', ['draft', 'submitted'])->count(),
-            ['production_records', 'crude_feed_records', 'crude_receipts', 'energy_consumptions', 'tank_transfers', 'tank_measurements', 'product_receipts', 'product_shipments', 'crude_shipments', 'quality_releases']));
+            ['production_records', 'crude_feed_records', 'crude_receipts', 'energy_consumptions', 'tank_transfers', 'tank_measurements', 'product_receipts', 'product_shipments', 'crude_shipments', 'quality_releases', 'export_allocations']));
     }
 
     /**

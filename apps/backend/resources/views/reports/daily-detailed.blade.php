@@ -37,9 +37,13 @@
 <tr><td>{{ $value('operating_days.ASPHALT_ZAWIYA') }}</td><td>{{ $n($report['asphalt']['topped_stock']['stock']) }}</td><td>{{ $percent('capacity.ASPHALT_ZAWIYA') }}</td></tr></table>
 @endif
 <table>
-<tr><th style="width:15%">{{ $ar('الفراغ بالأيام') }}</th><th style="width:19%">{{ $ar('مفرج عنه ولم يُشحن') }}</th><th style="width:19%">{{ $ar('المخزون الحالي') }}</th><th style="width:19%">{{ $ar('الإنتاج اليومي') }}</th><th>{{ $ar('المنتجات') }}</th></tr>
+@php
+    // Versions approved before the two states were separated hold one combined figure.
+    $split = array_key_exists('allocated', $products[0]);
+@endphp
+<tr><th style="width:12%">{{ $ar('الفراغ بالأيام') }}</th><th style="width:17%">{{ $ar('مفرج عنه ولم يُشحن') }}</th>@if ($split)<th style="width:16%">{{ $ar('الجاهز للتصدير') }}</th>@endif<th style="width:16%">{{ $ar('المخزون الحالي') }}</th><th style="width:16%">{{ $ar('الإنتاج اليومي') }}</th><th>{{ $ar('المنتجات') }}</th></tr>
 @foreach ($products as $product)
-<tr><td>{{ $value('ullage.'.$product['code']) }}</td><td>{{ $n($product['ready']) }}</td><td>{{ $n($product['stock']) }}</td><td>{{ $n($product['produced']) }}</td><td class="r">{{ $ar($product['name_ar'] ?? $product['code']) }}</td></tr>
+<tr><td>{{ $value('ullage.'.$product['code']) }}</td>@if ($split)<td>{{ $n($product['allocated']) }}</td>@endif<td>{{ $n($product['ready']) }}</td><td>{{ $n($product['stock']) }}</td><td>{{ $n($product['produced']) }}</td><td class="r">{{ $ar($product['name_ar'] ?? $product['code']) }}</td></tr>
 @endforeach
 </table>
 @endforeach

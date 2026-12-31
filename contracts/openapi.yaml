@@ -958,6 +958,58 @@ paths:
         '200': {description: Updated record}
         '403': {$ref: '#/components/responses/Forbidden'}
         '409': {$ref: '#/components/responses/Conflict'}
+  /export-allocations:
+    get:
+      tags: [Distribution]
+      summary: List export releases (agreed with a buyer, waiting for the ship) within distribution.read scope
+      parameters:
+        - {in: query, name: period_month, schema: {type: string}}
+        - {in: query, name: status, schema: {type: string}}
+      responses:
+        '200': {description: Paginated records}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [Distribution]
+      summary: Create a draft; needs distribution.write. Corrections send replaces_id and notes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facility_id, tank_id, occurred_at, quantity, source_reference, release_id, buyer_name]
+              properties:
+                facility_id: {type: string, format: uuid}
+                tank_id: {type: string, format: uuid}
+                occurred_at: {type: string, format: date-time}
+                quantity: {type: string, description: Decimal in the unit of the tank}
+                source_reference: {type: string, maxLength: 500}
+                notes: {type: [string, 'null']}
+                replaces_id: {type: [string, 'null'], format: uuid}
+                release_id: {type: string, format: uuid, description: Approved quality approval of the same tank}
+                buyer_name: {type: string, maxLength: 255}
+                vessel_call_id: {type: [string, 'null'], format: uuid}
+      responses:
+        '201': {description: Draft record}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /export-allocations/{record_id}/{action}:
+    post:
+      tags: [Distribution]
+      summary: Submit, or independently approve or reject with distribution.approve. The quantity cannot exceed what is ready in the quality approval; cancel returns the unshipped rest to ready
+      parameters:
+        - {$ref: '#/components/parameters/RecordId'}
+        - {in: path, name: action, required: true, schema: {type: string, enum: [submit, approve, reject, cancel]}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: {type: string, maxLength: 2000}
+      responses:
+        '200': {description: Updated record}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
   /product-shipments:
     get:
       tags: [Distribution]
@@ -977,7 +1029,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [facility_id, tank_id, occurred_at, quantity, source_reference, release_id, destination_kind, destination_name, transport_mode]
+              required: [facility_id, tank_id, occurred_at, quantity, source_reference, destination_kind, destination_name, transport_mode]
               properties:
                 facility_id: {type: string, format: uuid}
                 tank_id: {type: string, format: uuid}
@@ -986,7 +1038,8 @@ paths:
                 source_reference: {type: string, maxLength: 500}
                 notes: {type: [string, 'null']}
                 replaces_id: {type: [string, 'null'], format: uuid}
-                release_id: {type: string, format: uuid}
+                release_id: {type: [string, 'null'], format: uuid, description: Quality approval; required for local. For export it follows from allocation_id}
+                allocation_id: {type: [string, 'null'], format: uuid, description: Approved export release; required for every new export}
                 destination_kind: {type: string, enum: [local, export]}
                 region: {type: [string, 'null'], enum: [western_region, other_region, null], description: Local only}
                 destination_name: {type: string}

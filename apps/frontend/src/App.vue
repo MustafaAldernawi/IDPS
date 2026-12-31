@@ -66,6 +66,7 @@ permissionMap['tank-balances'] = ['movement.read']
 permissionMap['movement-summary'] = ['movement.read', 'distribution.read', 'production.read']
 permissionMap.releases = ['quality.read', 'quality.write', 'quality.approve', 'distribution.read', 'distribution.write']
 permissionMap.shipments = ['distribution.read', 'distribution.write', 'distribution.approve']
+permissionMap.allocations = permissionMap.shipments
 permissionMap['crude-shipments'] = permissionMap.shipments
 permissionMap.vessels = permissionMap.berths = ['marine.read', 'marine.write']
 permissionMap.utilities = ['production.write', 'production.approve', 'engineering.read']

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\ExportAllocation;
 use App\Services\Governance;
 use App\Services\MonthlyProduction;
 use App\Services\QualityRelease;
@@ -32,6 +33,7 @@ class OperationsController extends Controller
         'tank-measurements' => ['tank_measurements', 'movement.write', 'movement.approve'],
         'product-receipts' => ['product_receipts', 'movement.write', 'movement.approve'],
         'quality-releases' => ['quality_releases', 'quality.write', 'quality.approve'],
+        'export-allocations' => ['export_allocations', 'distribution.write', 'distribution.approve'],
         'product-shipments' => ['product_shipments', 'distribution.write', 'distribution.approve'],
         'crude-shipments' => ['crude_shipments', 'distribution.write', 'distribution.approve'],
         'utility-outputs' => ['utility_outputs', 'production.write', 'production.approve'],
@@ -210,8 +212,8 @@ class OperationsController extends Controller
             if ($resource === 'events') {
                 return $this->transitionEvent($request, $row, $action);
             }
-            if ($resource === 'quality-releases' && $action === 'cancel') {
-                QualityRelease::withdraw($request, $row);
+            if (in_array($resource, ['quality-releases', 'export-allocations'], true) && $action === 'cancel') {
+                $resource === 'quality-releases' ? QualityRelease::withdraw($request, $row) : ExportAllocation::cancel($request, $row);
 
                 return response()->json(['data' => $this->decorate($resource, array_merge((array) $row, ['status' => 'cancelled']))]);
             }
@@ -258,6 +260,8 @@ class OperationsController extends Controller
                 }
                 if ($resource === 'quality-releases') {
                     QualityRelease::ensureAvailable($row, $original);
+                } elseif ($resource === 'export-allocations') {
+                    ExportAllocation::ensureAvailable($row, $original);
                 } elseif ($resource === 'product-shipments') {
                     QualityRelease::ensureShippable($row, $original);
                 } elseif ($resource === 'blend-batches' && $original) {
@@ -506,8 +510,11 @@ class OperationsController extends Controller
         if (isset(TankMovement::TABLES[$resource])) {
             $record = TankMovement::names($record);
             if ($resource === 'quality-releases') {
-                $record['remaining_quantity'] = $record['status'] === 'approved' ? QualityRelease::remaining((object) $record) : null;
-                $record['label'] = $record['source_reference'].' · '.$record['product_name'].' · '.$record['tank_name'].' · المتبقي '.($record['remaining_quantity'] ?? '—');
+                $record['remaining_quantity'] = $record['status'] === 'approved' ? QualityRelease::available((object) $record) : null;
+                $record['label'] = $record['source_reference'].' · '.$record['product_name'].' · '.$record['tank_name'].' · الجاهز '.($record['remaining_quantity'] ?? '—');
+            } elseif ($resource === 'export-allocations') {
+                $record['remaining_quantity'] = $record['status'] === 'approved' ? ExportAllocation::remaining((object) $record) : null;
+                $record['label'] = $record['source_reference'].' · '.$record['buyer_name'].' · '.$record['product_name'].' · المتبقي '.($record['remaining_quantity'] ?? '—');
             }
 
             return $record;

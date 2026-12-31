@@ -53,7 +53,11 @@ class TankLedger
             'crude_exports' => $distribution === [] ? null : $this->crudeExports($distribution, $period),
             'releases' => $distribution === [] ? null : self::within(DB::table('quality_releases as r')->join('product_catalog as p', 'p.id', '=', 'r.product_id')->join('tanks as t', 't.id', '=', 'r.tank_id'), 'r.facility_id', $distribution)
                 ->where('r.status', 'approved')->orderByDesc('r.occurred_at')->get(['r.id', 'r.source_reference', 'r.quantity', 'r.unit_code', 'p.name_ar as product_name', 't.name_ar as tank_name'])
-                ->map(fn (object $row) => (array) $row + ['remaining_quantity' => QualityRelease::remaining($row)])
+                ->map(fn (object $row) => (array) $row + ['remaining_quantity' => QualityRelease::available($row)])
+                ->filter(fn (array $row) => bccomp($row['remaining_quantity'], '0', 6) > 0)->values(),
+            'allocations' => $distribution === [] ? null : self::within(DB::table('export_allocations as a')->join('product_catalog as p', 'p.id', '=', 'a.product_id')->join('tanks as t', 't.id', '=', 'a.tank_id'), 'a.facility_id', $distribution)
+                ->where('a.status', 'approved')->orderByDesc('a.occurred_at')->get(['a.id', 'a.source_reference', 'a.buyer_name', 'a.quantity', 'a.unit_code', 'p.name_ar as product_name', 't.name_ar as tank_name'])
+                ->map(fn (object $row) => (array) $row + ['remaining_quantity' => ExportAllocation::remaining($row)])
                 ->filter(fn (array $row) => bccomp($row['remaining_quantity'], '0', 6) > 0)->values(),
             'crude_use' => $movement === [] ? null : $this->crudeUse($movement, $period),
             'utilities' => $production === [] ? null : $this->utilities($production, $period),

@@ -13,7 +13,7 @@ class TankMovement
 
     public const TABLES = [
         'crude-receipts' => 'crude_receipts', 'tank-transfers' => 'tank_transfers', 'tank-measurements' => 'tank_measurements',
-        'product-receipts' => 'product_receipts', 'quality-releases' => 'quality_releases', 'product-shipments' => 'product_shipments', 'crude-shipments' => 'crude_shipments',
+        'product-receipts' => 'product_receipts', 'quality-releases' => 'quality_releases', 'export-allocations' => 'export_allocations', 'product-shipments' => 'product_shipments', 'crude-shipments' => 'crude_shipments',
     ];
 
     private const QUANTITY = 'regex:/^\d{1,14}(\.\d{1,6})?$/';
@@ -57,8 +57,14 @@ class TankMovement
             'quality-releases' => [
                 'blend_batch_id' => 'nullable|uuid|exists:blend_batches,id',
             ],
-            'product-shipments' => [
+            'export-allocations' => [
                 'release_id' => 'required|uuid|exists:quality_releases,id',
+                'buyer_name' => 'required|string|max:255',
+                'vessel_call_id' => 'nullable|uuid|exists:vessel_calls,id',
+            ],
+            'product-shipments' => [
+                'release_id' => 'nullable|required_if:destination_kind,local|uuid|exists:quality_releases,id',
+                'allocation_id' => 'nullable|prohibited_unless:destination_kind,export|uuid|exists:export_allocations,id',
                 'destination_kind' => 'required|in:local,export',
                 'region' => 'nullable|required_if:destination_kind,local|prohibited_unless:destination_kind,local|in:western_region,other_region',
                 'destination_name' => 'required|string|max:255',
@@ -95,7 +101,7 @@ class TankMovement
             abort_unless($data['crude_id'] === $tank->crude_id, 422, 'نوع الخام لا يطابق الخام المخصص لهذا الخزان.');
         } elseif ($resource === 'product-receipts') {
             abort_unless($data['product_id'] === $tank->product_id, 422, 'المنتج لا يطابق محتوى هذا الخزان.');
-        } elseif (in_array($resource, ['quality-releases', 'product-shipments'], true)) {
+        } elseif (in_array($resource, ['quality-releases', 'export-allocations', 'product-shipments'], true)) {
             abort_if($tank->product_id === null, 422, 'اختر خزان منتج، وليس خزان خام.');
             $data['product_id'] = $tank->product_id;
         }
@@ -115,13 +121,18 @@ class TankMovement
             abort_unless($data['transport_mode'] === 'sea', 422, 'التصدير يكون عبر البحر.');
         }
         if (! empty($data['vessel_call_id'])) {
-            $purpose = ['crude-receipts' => 'discharge_crude', 'product-receipts' => 'discharge_material', 'product-shipments' => 'load_product', 'crude-shipments' => 'load_crude'][$resource];
+            $purpose = ['crude-receipts' => 'discharge_crude', 'product-receipts' => 'discharge_material', 'product-shipments' => 'load_product', 'export-allocations' => 'load_product', 'crude-shipments' => 'load_crude'][$resource];
             $call = DB::table('vessel_calls')->where('id', $data['vessel_call_id'])->first();
             abort_unless($call->facility_id === $data['facility_id'] && $call->purpose === $purpose, 422, 'رحلة السفينة لا تطابق المرفق أو نوع العملية.');
-            abort_unless(in_array($call->status, ['arrived', 'berthed', 'operating', 'departed'], true), 422, 'لم يُسجّل وصول السفينة بعد.');
+            // An export is agreed before its ship arrives; a movement needs the ship at the port.
+            $states = $resource === 'export-allocations' ? ['scheduled', 'arrived', 'berthed', 'operating'] : ['arrived', 'berthed', 'operating', 'departed'];
+            abort_unless(in_array($call->status, $states, true), 422, $resource === 'export-allocations' ? 'رحلة السفينة ملغاة أو انتهت.' : 'لم يُسجّل وصول السفينة بعد.');
         }
         if ($resource === 'product-shipments') {
-            abort_unless(DB::table('quality_releases')->where('id', $data['release_id'])->where('tank_id', $data['tank_id'])->where('status', 'approved')->exists(), 422, 'اختر إفراج جودة معتمدًا لنفس الخزان.');
+            $data = self::exportSource($data);
+        }
+        if (in_array($resource, ['product-shipments', 'export-allocations'], true)) {
+            abort_unless(DB::table('quality_releases')->where('id', $data['release_id'])->where('tank_id', $data['tank_id'])->where('status', 'approved')->exists(), 422, 'اختر اعتماد جودة ساريًا لنفس الخزان.');
         }
 
         if (! empty($data['quantity_bbl']) && $tank->unit_code === 't') {
@@ -131,6 +142,34 @@ class TankMovement
         }
 
         return self::times($data['occurred_at']) + ['unit_code' => $tank->unit_code, 'available_at' => now('UTC')->format('Y-m-d H:i:s.u')] + $data;
+    }
+
+    /**
+     * An export ships what was agreed, so its quality approval follows from the export release.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private static function exportSource(array $data): array
+    {
+        $data['allocation_id'] ??= null;
+        $data['release_id'] ??= null;
+        if ($data['destination_kind'] !== 'export') {
+            return $data;
+        }
+        $old = empty($data['replaces_id']) ? null : DB::table('product_shipments')->where('id', $data['replaces_id'])->first(['destination_kind', 'allocation_id', 'release_id']);
+        if ($data['allocation_id'] === null) {
+            // Only a correction of an export recorded before allocations existed goes without one.
+            abort_unless($old?->destination_kind === 'export' && $old->allocation_id === null, 422, 'اختر الإفراج للتصدير الخاص بهذه الشحنة.');
+            $data['release_id'] ??= $old->release_id;
+
+            return $data;
+        }
+        $allocation = DB::table('export_allocations')->where('id', $data['allocation_id'])->first();
+        abort_unless(($allocation->status === 'approved' || $old?->allocation_id === $allocation->id) && $allocation->tank_id === $data['tank_id'], 422, 'اختر إفراجًا للتصدير معتمدًا لنفس الخزان.');
+        $data['release_id'] = $allocation->release_id;
+
+        return $data;
     }
 
     /**
@@ -242,6 +281,10 @@ class TankMovement
         }
         if (! empty($record['release_id'])) {
             $record['release_reference'] = $name('quality_releases', $record['release_id'], 'source_reference');
+        }
+
+        if (! empty($record['allocation_id'])) {
+            $record['allocation_reference'] = $name('export_allocations', $record['allocation_id'], 'source_reference');
         }
 
         return $record;

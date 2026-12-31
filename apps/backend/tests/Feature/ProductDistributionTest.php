@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\AccessControl;
+use App\Services\DailyReport;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -182,6 +183,86 @@ class ProductDistributionTest extends TestCase
         return [$tank, $this->approved('quality-releases', ['tank_id' => $tank, 'quantity' => $quantity, 'occurred_at' => '2026-03-12T06:00:00Z'])];
     }
 
+    /** @param array<string, mixed> $fields */
+    private function allocation(string $tank, string $release, string $quantity, array $fields = []): array
+    {
+        return $fields + ['tank_id' => $tank, 'release_id' => $release, 'quantity' => $quantity, 'occurred_at' => '2026-03-12T10:00:00Z', 'buyer_name' => 'مشترٍ تجريبي'];
+    }
+
+    /** @param array<string, mixed> $fields */
+    private function allocated(string $tank, string $release, string $quantity, array $fields = []): string
+    {
+        return $this->approved('export-allocations', $this->allocation($tank, $release, $quantity, $fields));
+    }
+
+    /** @param array<string, mixed> $fields */
+    private function export(string $tank, string $allocation, string $quantity, array $fields = []): array
+    {
+        return $fields + ['tank_id' => $tank, 'allocation_id' => $allocation, 'quantity' => $quantity, 'occurred_at' => '2026-03-13T06:00:00Z', 'destination_kind' => 'export', 'destination_name' => 'ميناء تجريبي', 'transport_mode' => 'sea'];
+    }
+
+    /** @return array{0: ?string, 1: ?string} ready and allocated on the daily report */
+    private function states(string $date = '2026-03-14'): array
+    {
+        $report = app(DailyReport::class)->report($this->facility, $date);
+        $row = collect($report['products'])->firstWhere('code', 'T_BLEND');
+
+        return [$row['ready'], $row['allocated']];
+    }
+
+    public function test_a_tonne_moves_from_ready_to_allocated_to_shipped(): void
+    {
+        [$tank, $release] = $this->released('100');
+        $this->assertSame(['100.000000', '0'], $this->states());
+        $allocation = $this->allocated($tank, $release, '60');
+        $this->assertSame(['40.000000', '60.000000'], $this->states());
+        $first = $this->approved('product-shipments', $this->export($tank, $allocation, '40'));
+        $this->assertSame($release, DB::table('product_shipments')->where('id', $first)->value('release_id'));
+        $this->assertSame([['40.000000', '20.000000'], '60.000000'], [$this->states(), $this->balance($tank)]);
+        // The day of the agreement still shows the state at its end.
+        $this->assertSame(['40.000000', '60.000000'], $this->states('2026-03-12'));
+
+        $this->decide('product-shipments', $this->submitted('product-shipments', $this->export($tank, $allocation, '21', ['occurred_at' => '2026-03-13T08:00:00Z'])))->assertConflict();
+        $this->decide('product-shipments', $this->submitted('product-shipments', $this->shipment($tank, $release, '41')))->assertConflict();
+        $this->decide('export-allocations', $this->submitted('export-allocations', $this->allocation($tank, $release, '41', ['occurred_at' => '2026-03-12T11:00:00Z'])))->assertConflict();
+
+        $this->decide('export-allocations', $allocation, 'cancel')->assertOk()->assertJsonPath('data.status', 'cancelled');
+        $this->assertSame(['60.000000', '0'], $this->states());
+        $correct = fn (string $quantity) => $this->submitted('product-shipments', $this->export($tank, $allocation, $quantity, ['replaces_id' => $first, 'notes' => 'تصحيح تجريبي']));
+        $more = $correct('41');
+        $this->decide('product-shipments', $more)->assertConflict();
+        $this->decide('product-shipments', $more, 'reject')->assertOk();
+        $this->decide('product-shipments', $correct('38'))->assertOk();
+        $this->assertSame(['62.000000', '0'], $this->states());
+    }
+
+    public function test_an_export_needs_an_approved_release_of_the_same_tank(): void
+    {
+        [$tank, $release] = $this->released();
+        $this->create('product-shipments', $this->shipment($tank, $release, '1', ['destination_kind' => 'export', 'region' => null, 'transport_mode' => 'sea']))->assertUnprocessable();
+        $draft = $this->submitted('export-allocations', $this->allocation($tank, $release, '10'));
+        $this->create('product-shipments', $this->export($tank, $draft, '1'))->assertUnprocessable();
+        $this->actingAs($this->operator)->postJson("/api/v1/export-allocations/$draft/approve", ['reason' => 'x'])->assertForbidden();
+        $this->decide('export-allocations', $draft)->assertOk()->assertJsonPath('data.remaining_quantity', '10.000000');
+        $this->create('product-shipments', $this->export($this->tank('BLEND', '50'), $draft, '1'))->assertUnprocessable();
+        $this->create('product-shipments', $this->shipment($tank, $release, '1', ['allocation_id' => $draft]))->assertUnprocessable();
+        $this->decide('product-shipments', $this->submitted('product-shipments', $this->export($tank, $draft, '1', ['occurred_at' => '2026-03-12T09:00:00Z'])))->assertConflict();
+
+        $this->approved('product-receipts', ['tank_id' => $tank, 'product_id' => $this->products['BLEND'], 'quantity' => '10', 'occurred_at' => '2026-03-12T18:00:00Z', 'source_kind' => 'production', 'source_unit_id' => $this->unit]);
+        $late = $this->submitted('export-allocations', $this->allocation($tank, $release, '5', ['occurred_at' => '2026-03-13T06:00:00Z']));
+        $this->decide('export-allocations', $late)->assertConflict();
+    }
+
+    public function test_an_export_recorded_before_allocations_can_still_be_corrected(): void
+    {
+        [$tank, $release] = $this->released();
+        $old = $this->approved('product-shipments', $this->shipment($tank, $release, '60'));
+        DB::table('product_shipments')->where('id', $old)->update(['destination_kind' => 'export', 'region' => null, 'transport_mode' => 'sea']);
+        $fixed = $this->submitted('product-shipments', ['replaces_id' => $old, 'notes' => 'تصحيح تجريبي', 'allocation_id' => null] + $this->export($tank, '', '55'));
+        $this->decide('product-shipments', $fixed)->assertOk();
+        $this->assertSame(['5.000000', '0'], $this->states());
+    }
+
     public function test_nothing_ships_beyond_the_released_quantity(): void
     {
         [$tank, $release] = $this->released();
@@ -191,9 +272,12 @@ class ProductDistributionTest extends TestCase
         $this->decide('product-shipments', $over)->assertConflict();
         $early = $this->submitted('product-shipments', $this->shipment($tank, $release, '1', ['occurred_at' => '2026-03-11T06:00:00Z']));
         $this->decide('product-shipments', $early)->assertConflict();
-        $this->create('product-shipments', $this->shipment($tank, $release, '1', ['destination_kind' => 'export', 'region' => null]))->assertUnprocessable();
+        $allocation = $this->allocated($tank, $release, '1');
+        $this->create('product-shipments', $this->export($tank, $allocation, '1', ['transport_mode' => 'road']))->assertUnprocessable();
         $waiting = $this->submitted('product-shipments', $this->shipment($tank, $release, '5', ['occurred_at' => '2026-03-14T08:00:00Z']));
 
+        $this->decide('quality-releases', $release, 'cancel')->assertConflict();
+        $this->decide('export-allocations', $allocation, 'cancel')->assertOk();
         $this->decide('quality-releases', $release, 'cancel')->assertOk()->assertJsonPath('data.status', 'cancelled');
         $this->decide('product-shipments', $waiting)->assertConflict();
         $this->create('product-shipments', $this->shipment($tank, $release, '1'))->assertUnprocessable();
@@ -224,7 +308,7 @@ class ProductDistributionTest extends TestCase
     {
         $call = $this->create('vessel-calls', ['vessel_name' => 'سفينة تجريبية', 'purpose' => 'load_product', 'expected_at' => '2026-03-13T00:00:00Z'])->assertCreated()->json('data.id');
         [$tank, $release] = $this->released();
-        $export = $this->shipment($tank, $release, '10', ['destination_kind' => 'export', 'region' => null, 'transport_mode' => 'sea', 'vessel_call_id' => $call]);
+        $export = $this->export($tank, $this->allocated($tank, $release, '10', ['vessel_call_id' => $call]), '10', ['vessel_call_id' => $call]);
         $this->create('product-shipments', $export)->assertUnprocessable();
         $step = fn (string $action, int $version, ?string $at): TestResponse => $this->actingAs($this->operator)->postJson("/api/v1/vessel-calls/$call/$action", array_filter(['lock_version' => $version, 'at' => $at, 'reason' => 'سبب تجريبي كافٍ', 'berth_id' => $action === 'berth' ? DB::table('berths')->value('id') : null]));
         $step('depart', 1, '2026-03-13T02:00:00Z')->assertConflict();
@@ -254,7 +338,7 @@ class ProductDistributionTest extends TestCase
     {
         [$tank, $release] = $this->released();
         $this->approved('product-shipments', $this->shipment($tank, $release, '10'));
-        $this->approved('product-shipments', $this->shipment($tank, $release, '15', ['destination_kind' => 'export', 'region' => null, 'transport_mode' => 'sea', 'occurred_at' => '2026-03-14T06:00:00Z']));
+        $this->approved('product-shipments', $this->export($tank, $this->allocated($tank, $release, '20'), '15', ['occurred_at' => '2026-03-14T06:00:00Z']));
         $crude = (string) Str::uuid();
         DB::table('tanks')->insert(['id' => $crude, 'facility_id' => $this->facility, 'crude_id' => DB::table('crude_catalog')->value('id'), 'code' => 'CR', 'name_ar' => 'خزان خام', 'capacity' => '1000', 'unit_code' => 't']);
         $this->approved('tank-transfers', ['tank_id' => $crude, 'quantity' => '75', 'occurred_at' => '2026-03-05T06:00:00Z', 'destination_kind' => 'unit', 'destination_unit_id' => $this->unit]);
@@ -267,7 +351,7 @@ class ProductDistributionTest extends TestCase
 
         $data = $this->actingAs($this->operator)->getJson('/api/v1/movement-summary?period_month=2026-03')->assertOk()->json('data');
         $this->assertEqualsCanonicalizing([['local', '10.000000'], ['export', '15.000000']], array_map(fn (array $row) => [$row['destination_kind'], $row['quantity']], $data['shipments']));
-        $this->assertSame('35.000000', $data['releases'][0]['remaining_quantity']);
+        $this->assertSame(['30.000000', '5.000000'], [$data['releases'][0]['remaining_quantity'], $data['allocations'][0]['remaining_quantity']]);
         $this->assertEqualsCanonicalizing([['unit', '75.00'], ['utility', '25.00']], array_map(fn (array $row) => [$row['destination_kind'], $row['share_pct']], $data['crude_use']));
         $this->assertSame(['steam', '400.000000'], [$data['utilities'][0]['utility_code'], $data['utilities'][0]['quantity']]);
         $limited = $this->actingAs($this->actor(['distribution.read']))->getJson('/api/v1/movement-summary')->assertOk()->json('data');

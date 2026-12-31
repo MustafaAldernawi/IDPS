@@ -60,10 +60,13 @@ Follows the two printed forms of 2026-12-28 (detailed, and the summary for N.O.C
 - `Year to date = last cumulative figure typed from the paper + approved records after it`, or from 1 January when no figure was typed. Processed crude needs a record for every day, or a monthly record for a whole month; otherwise it is unavailable. A day without a receipt cannot be told from a forgotten one, so received crude needs a typed starting figure.
 - `Stock` is the tank balance at the end of the day. One tank without a measurement leaves the product's stock unknown.
 - `Free space (t) = tank capacities − stock`.
-- `Released and not shipped` = approved quality releases less approved shipments. Whether this is the form's «جاهز للتصدير» is unconfirmed.
+- `Ready for export` (الجاهز للتصدير) = approved quality quantities, less approved shipments, less the unshipped part of approved export releases.
+- `Agreed and not shipped` (مفرج عنه ولم يُشحن) = approved export releases less their approved shipments. A tonne is counted in one of the two only. That the agreed quantity leaves the form's «الجاهز للتصدير» is an assumption the refinery has not confirmed.
 - Barrels are typed and never converted. A ratio outside 6–10 barrels per tonne is flagged.
 
 Typed as printed, because the formula is unconfirmed: unit capacity %, operating days, ullage in days. On the form of 2026-12-28, refinery operating days (7) are close to crude stock / daily feed (7.8), but the same calculation for the Zawiya asphalt unit gives about 33 against a printed 14. Received crude year to date is printed at 7.728 barrels per tonne while the other crude figures use 7.768.
+
+The page shows an estimate beside the typed ullage: `free space (t) / production of the day (t)`, rounded down to 0.1 day, with no withdrawal or shipment deducted. It is unavailable when the stock or production is unknown or production is zero. It is never saved, approved or printed. The refinery's own formula differs at least sometimes: the form of 2026-12-28 prints 7 days for gasoline 95 with zero production.
 
 ## 4. Reconciliation framework
 

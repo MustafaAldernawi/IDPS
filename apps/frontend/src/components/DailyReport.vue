@@ -10,7 +10,7 @@ import SheetInput from './SheetInput.vue'
 type Flag = 'at_least' | 'shutdown' | null
 interface Cell { quantity: string; flag: Flag }
 interface Stock { stock: string | null; free_space: string | null; stock_status: string; unknown_tanks: string[] }
-interface Product extends Stock { code: string; name_ar: string | null; produced: string | null; produced_status: string; ready: string | null }
+interface Product extends Stock { code: string; name_ar: string | null; produced: string | null; produced_status: string; ready: string | null; allocated?: string | null }
 interface Total { quantity: string | null; computed: string | null; difference: string | null; barrels: string | null; base_date: string | null; missing_days: number; status: string }
 interface Report {
   facility_id: string; date: string; as_of: string; pending_count: number; warnings: string[]
@@ -42,6 +42,8 @@ const cells = reactive<Record<string, Cell>>({})
 const form = reactive({ source_reference: '', weather_code: '', port_code: '', remarks: '' })
 const cell = (metric: string): Cell => cells[metric]!
 /** Extra products have no line in the printed report, so nothing is typed for them. */
+/** Versions approved before the two states were separated hold one combined figure. */
+const split = computed(() => (report.value?.products ?? []).some(product => 'allocated' in product))
 const printed = computed(() => new Set([...(report.value?.products ?? []).slice(0, 9), ...(report.value?.asphalt.products ?? [])].map(product => product.code)))
 const values = () => Object.entries(cells).filter(([, value]) => value.quantity !== '' || value.flag === 'shutdown').map(([metric, value]) => ({ metric, quantity: value.flag === 'shutdown' ? null : plainNumber(value.quantity), flag: value.flag })).sort((a, b) => a.metric.localeCompare(b.metric))
 const snapshot = () => JSON.stringify([values(), form])
@@ -122,6 +124,11 @@ async function save() {
 const stockText = (stock: Stock) => stock.stock !== null ? amount(stock.stock) : stock.stock_status === 'balance_unknown' ? 'ينقص قياس' : stock.stock_status === 'source_conflict' ? 'تعارض' : '—'
 const stockHint = (stock: Stock) => stock.unknown_tanks.length ? `بلا قياس معتمد بالطن: ${stock.unknown_tanks.join('، ')}` : ''
 const measured = (value: string | null, status: string) => value !== null ? amount(value) : status === 'source_conflict' ? 'تعارض' : '—'
+/** Estimate only: the refinery has not confirmed its formula. Rounded down, so a tank never looks emptier than it is. */
+const fillDays = (product: Product) => {
+  const [space, rate] = [Number(product.free_space), Number(product.produced)]
+  return product.free_space === null || product.produced === null || !(rate > 0) ? '—' : amount(String(Math.floor(space / rate * 10) / 10))
+}
 function yearNote(total: Total, received: boolean) {
   if (total.status === 'source_conflict') return 'سجلات الفترة متعارضة.'
   if (total.quantity === null) return received ? 'اكتب التراكمي من آخر تقرير ورقي مرة واحدة، وتُضاف إليه الاستلامات المعتمدة بعده.' : `ينقص سجل معتمد لعدد ${total.missing_days} يوم. يمكنك كتابة التراكمي من آخر تقرير ورقي.`
@@ -185,10 +192,11 @@ onMounted(async () => {
       <div v-for="[title, products] in ([['منتجات التكرير النهائية بالطن المتري', report.products], ['ثانيًا: أسفلت الزاوية', report.asphalt.products]] as const)" :key="title" class="panel">
         <div class="panel-title"><h2>{{ title }}</h2></div>
         <dl v-if="products === report.asphalt.products" class="detail-grid"><div><dt>الخام المقطوف الداخل للوحدة (طن)</dt><dd>{{ amount(report.asphalt.feed) }}</dd></div><div><dt>مخزون الخام المقطوف (طن)</dt><dd :title="stockHint(report.asphalt.topped_stock)">{{ stockText(report.asphalt.topped_stock) }}</dd></div></dl>
+        <p class="form-note">الفراغ التقديري = المساحة الفارغة ÷ إنتاج اليوم، بدون خصم السحب والشحن. للمقارنة فقط ولا يُطبع في الـPDF. الرقم الرسمي هو المكتوب في الخانة.</p>
         <div class="table-scroll"><table>
-          <thead><tr><th scope="col">المنتج</th><th scope="col">الإنتاج اليومي</th><th scope="col">المخزون الحالي</th><th scope="col">مفرج عنه ولم يُشحن</th><th scope="col">المساحة الفارغة (طن)</th><th scope="col">الفراغ بالأيام</th></tr></thead>
-          <tbody><tr v-for="product in products" :key="product.code"><th scope="row">{{ product.name_ar ?? product.code }}<small v-if="!product.name_ar"> غير مضاف في المرجعيات</small></th><td>{{ measured(product.produced, product.produced_status) }}</td><td :title="stockHint(product)">{{ stockText(product) }}</td><td>{{ amount(product.ready) }}</td><td>{{ amount(product.free_space) }}</td>
-            <td><span v-if="printed.has(product.code)" class="sheet-pair"><SheetInput v-model="cell(`ullage.${product.code}`).quantity" :name="`ullage.${product.code}`" :label="`الفراغ بالأيام ${product.name_ar ?? product.code}`" :disabled="!mayWrite" /><span class="sheet-check"><input :id="`more-${product.code}`" type="checkbox" :disabled="!mayWrite" :checked="cell(`ullage.${product.code}`).flag === 'at_least'" @change="cell(`ullage.${product.code}`).flag = ($event.target as HTMLInputElement).checked ? 'at_least' : null" /><label :for="`more-${product.code}`">أو أكثر</label></span></span><template v-else>—</template></td></tr></tbody>
+          <thead><tr><th scope="col">المنتج</th><th scope="col">الإنتاج اليومي</th><th scope="col">المخزون الحالي</th><th v-if="split" scope="col">الجاهز للتصدير</th><th scope="col">مفرج عنه ولم يُشحن</th><th scope="col">المساحة الفارغة (طن)</th><th scope="col">الفراغ بالأيام</th></tr></thead>
+          <tbody><tr v-for="product in products" :key="product.code"><th scope="row">{{ product.name_ar ?? product.code }}<small v-if="!product.name_ar"> غير مضاف في المرجعيات</small></th><td>{{ measured(product.produced, product.produced_status) }}</td><td :title="stockHint(product)">{{ stockText(product) }}</td><td>{{ amount(product.ready) }}</td><td v-if="split">{{ amount(product.allocated ?? null) }}</td><td>{{ amount(product.free_space) }}</td>
+            <td><span v-if="printed.has(product.code)" class="sheet-pair"><SheetInput v-model="cell(`ullage.${product.code}`).quantity" :name="`ullage.${product.code}`" :label="`الفراغ بالأيام ${product.name_ar ?? product.code}`" :disabled="!mayWrite" /><span class="sheet-check"><input :id="`more-${product.code}`" type="checkbox" :disabled="!mayWrite" :checked="cell(`ullage.${product.code}`).flag === 'at_least'" @change="cell(`ullage.${product.code}`).flag = ($event.target as HTMLInputElement).checked ? 'at_least' : null" /><label :for="`more-${product.code}`">أو أكثر</label></span></span><small class="sheet-estimate">التقديري: {{ fillDays(product) }}</small></td></tr></tbody>
         </table></div>
       </div>
 

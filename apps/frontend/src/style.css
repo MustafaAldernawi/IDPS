@@ -15,6 +15,8 @@
 .breadcrumb, .user-name strong { font-size: 13px; }
 .page-heading h1 { font-size: clamp(1.4rem, 2.4vw, 2rem); }
 .section-toolbar { padding-block-end: 12px; border-block-end: 1px solid var(--line); }
+/* Keeps the visually hidden header inside the scroll box; otherwise it widens the page on phones. */
+.table-scroll { position: relative; }
 .table-scroll td { font-variant-numeric: tabular-nums; }
 .nav-count { margin-right: auto; font-size: 11px; background: #fbf2e3; color: #7a5520; }
 .local-chip.demo{display:flex;color:#8a4b00;font-weight:700}.local-chip.demo i{background:#d98a1f}
@@ -33,6 +35,7 @@
 .daily-report td > .sheet-input:not(:first-child) { margin-top: 6px; }
 .sheet-fields > label, .sheet-field { font-size: 12px; font-weight: 500; }
 .sheet-input { font-weight: 400; }
+.sheet-estimate { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .sheet-date { margin-inline: 6px; }
 .daily-approval { margin-top: 22px; }
 .approval-steps { list-style: none; margin: 0; padding: 22px 22px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }

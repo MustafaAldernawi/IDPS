@@ -10,7 +10,8 @@ import { resources } from '../lib/resources'
 
 const lists: Record<string, unknown[]> = {
   '/catalogs/tanks': [{ id: 'c1', name_ar: 'خزان خام', content_kind: 'crude' }, { id: 'p1', name_ar: 'خزان بنزين', content_kind: 'product' }, { id: 'p2', name_ar: 'خزان ديزل', content_kind: 'product' }],
-  '/quality-releases': [{ id: 'r1', tank_id: 'p1', label: 'إفراج البنزين' }, { id: 'r2', tank_id: 'p2', label: 'إفراج الديزل' }],
+  '/quality-releases': [{ id: 'r1', tank_id: 'p1', label: 'اعتماد البنزين' }, { id: 'r2', tank_id: 'p2', label: 'اعتماد الديزل' }],
+  '/export-allocations': [{ id: 'a1', tank_id: 'p1', label: 'اتفاق البنزين', remaining_quantity: '5.000000' }, { id: 'a0', tank_id: 'p1', label: 'اتفاق منتهٍ', remaining_quantity: '0.000000' }, { id: 'a2', tank_id: 'p2', label: 'اتفاق الديزل' }],
 }
 const api = (async (path: string) => ({ data: lists[path.split('?')[0]!] ?? [] })) as Api
 const fieldsOf = (key: string, names: string[]) => resources.find(item => item.key === key)!.fields!.filter(field => names.includes(field.key))
@@ -23,12 +24,21 @@ const editor = async (key: string, names: string[]) => {
 describe('product distribution', () => {
   afterEach(() => { vi.unstubAllGlobals() })
 
-  it('offers product tanks only, and only the releases of the chosen tank', async () => {
-    const wrapper = await editor('shipments', ['tank_id', 'release_id'])
+  it('asks a local shipment for its quality approval and an export for its export release', async () => {
+    const wrapper = await editor('shipments', ['tank_id', 'destination_kind', 'release_id', 'allocation_id'])
     expect(wrapper.text()).not.toContain('خزان خام')
     await wrapper.findAll('select')[0]!.setValue('p1')
-    expect(wrapper.text()).toContain('إفراج البنزين')
-    expect(wrapper.text()).not.toContain('إفراج الديزل')
+    await wrapper.findAll('select')[1]!.setValue('local')
+    expect(wrapper.text()).toContain('اعتماد البنزين')
+    expect(wrapper.text()).not.toContain('اعتماد الديزل')
+    await wrapper.findAll('select')[2]!.setValue('r1')
+    await wrapper.findAll('select')[1]!.setValue('export')
+    expect(wrapper.text()).toContain('اتفاق البنزين')
+    expect(wrapper.text()).not.toContain('اتفاق الديزل')
+    expect(wrapper.text()).not.toContain('اتفاق منتهٍ')
+    await wrapper.findAll('select')[2]!.setValue('a1')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('save')?.[0]?.[0]).toEqual({ tank_id: 'p1', destination_kind: 'export', release_id: null, allocation_id: 'a1' })
   })
 
   it('drops the vessel and transport when the source is no longer an import', async () => {

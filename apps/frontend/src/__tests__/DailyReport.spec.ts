@@ -33,6 +33,34 @@ async function open(permissions: string[], sheet: unknown = null, approval: obje
 afterEach(() => vi.restoreAllMocks())
 
 describe('daily report', () => {
+  it('estimates the days until the tanks fill, and only from a known stock and output', async () => {
+    const data = report()
+    const states: [string | null, string | null][] = [['880.000000', '110.000000'], ['1000.000000', '0.000000'], [null, '414.000000'], ['100.000000', null], ['0.000000', '50.000000'], ['199.000000', '100.000000']]
+    states.forEach(([free_space, produced], index) => Object.assign(data.products[index]!, { free_space, produced }))
+    const wrapper = mount(DailyReport, { props: { api: (async (path: string) => ({ data: path === '/catalogs/facilities' ? [{ id: 'f1', name_ar: 'مصفاة' }] : data })) as Api }, global: { provide: { permissions: ref(['planning.write']) } } })
+    await flushPromises()
+    expect(wrapper.findAll('.sheet-estimate').slice(0, 6).map(item => item.text().replace('التقديري: ', ''))).toEqual(['8', '—', '—', '—', '0', '1.9'])
+    expect((wrapper.get('input[name="ullage.LPG"]').element as HTMLInputElement).value).toBe('')
+  })
+
+  it('shows the ready and the agreed quantity apart, and an older version with its single figure', async () => {
+    const show = async (states: object) => {
+      const data = report()
+      Object.assign(data.products[0]!, states)
+      const wrapper = mount(DailyReport, { props: { api: (async (path: string) => ({ data: path === '/catalogs/facilities' ? [{ id: 'f1', name_ar: 'مصفاة' }] : data })) as Api }, global: { provide: { permissions: ref([]) } } })
+      await flushPromises()
+      const table = wrapper.findAll('table').find(item => item.text().includes('مفرج عنه ولم يُشحن'))!
+      const heads = table.findAll('thead th').map(head => head.text())
+      const cells = table.findAll('tbody tr')[0]!.findAll('th, td').map(cell => cell.text())
+      return Object.fromEntries(heads.map((head, index) => [head, cells[index]]))
+    }
+    const now = await show({ ready: '4000.000000', allocated: '2000.000000' })
+    expect([now['الجاهز للتصدير'], now['مفرج عنه ولم يُشحن']]).toEqual([amount('4000'), amount('2000')])
+    const old = await show({ ready: '6000.000000' })
+    expect(old).not.toHaveProperty('الجاهز للتصدير')
+    expect(old['مفرج عنه ولم يُشحن']).toBe(amount('6000'))
+  })
+
   it('approves exactly the version on screen and locks its fields', async () => {
     const { wrapper, calls } = await open(['planning.write'], null, { state: 'in_review', version_id: 'v1', next_step: 'coordinator', may_approve: true, may_return: true, waiting_dates: ['2026-04-18', '2026-04-19'] })
     expect(wrapper.get('input[name="barrels.processed"]').attributes('disabled')).toBeDefined()

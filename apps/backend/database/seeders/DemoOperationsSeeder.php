@@ -487,12 +487,19 @@ class DemoOperationsSeeder extends Seeder
     {
         $released = null;
         $this->at($release, function () use (&$released, $tank, $quantity, $batch): void {
-            $released = $this->movement('quality-releases', $tank, $this->number($quantity), ['blend_batch_id' => $batch ? $batch() : null], 'طلب إفراج جودة', 'LAB_ENGINEER', 'PROCESS_ENGINEER');
+            $released = $this->movement('quality-releases', $tank, $this->number($quantity), ['blend_batch_id' => $batch ? $batch() : null], 'طلب اعتماد جودة', 'LAB_ENGINEER', 'PROCESS_ENGINEER');
         });
+        $allocated = [];
         foreach ($shipments as $index => [$share, $region, $destination, $transport]) {
-            $ship = function (?string $vessel = null) use (&$released, $tank, $quantity, $share, $region, $destination, $transport): void {
-                // The part is rounded down so the shares never exceed the release.
-                $this->movement('product-shipments', $tank, $this->number(floor($quantity * $share * 10) / 10), ['release_id' => $released['id'], 'destination_kind' => $region ? 'local' : 'export', 'region' => $region, 'destination_name' => $destination, 'transport_mode' => $transport, 'vessel_call_id' => $vessel], 'إذن شحن', 'DISTRIBUTION_CONTROLLER', 'DISTRIBUTION_APPROVER');
+            // The part is rounded down so the shares never exceed the release.
+            $part = $this->number(floor($quantity * $share * 10) / 10);
+            if ($region === null) {
+                $this->at($release->addHours(4), function () use (&$allocated, &$released, $tank, $part, $destination, $index): void {
+                    $allocated[$index] = $this->movement('export-allocations', $tank, $part, ['release_id' => $released['id'], 'buyer_name' => $destination], 'إفراج للتصدير', 'DISTRIBUTION_CONTROLLER', 'DISTRIBUTION_APPROVER');
+                });
+            }
+            $ship = function (?string $vessel = null) use (&$allocated, $part, &$released, $tank, $region, $destination, $transport, $index): void {
+                $this->movement('product-shipments', $tank, $part, ['release_id' => $released['id'], 'allocation_id' => $allocated[$index]['id'] ?? null, 'destination_kind' => $region ? 'local' : 'export', 'region' => $region, 'destination_name' => $destination, 'transport_mode' => $transport, 'vessel_call_id' => $vessel], 'إذن شحن', 'DISTRIBUTION_CONTROLLER', 'DISTRIBUTION_APPROVER');
             };
             $transport === 'sea' ? $this->voyage('load_product', $release->addHours(8), 34, $ship) : $this->at($release->addHours(18 + 20 * $index), $ship);
         }
