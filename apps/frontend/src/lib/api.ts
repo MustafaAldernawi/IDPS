@@ -6,11 +6,12 @@ export class ApiError extends Error {
   constructor(message: string, public status: number, public fields: Record<string, string[]> = {}, public requestId?: string) { super(message) }
 }
 
-export function createApi(getToken: () => string | null, expired: () => void) {
+/** The session lives in an HttpOnly cookie; page code never sees the token. */
+export function createApi(userId: () => string | undefined, expired: () => void) {
   return async function request<T>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal; download?: boolean } = {}): Promise<T> {
-    const headers = new Headers({ Accept: 'application/json' })
-    const token = getToken()
-    if (token) headers.set('Authorization', `Bearer ${token}`)
+    const headers = new Headers({ Accept: 'application/json', 'X-IDPS-Client': 'web' })
+    const user = userId()
+    if (user) headers.set('X-IDPS-User', user)
     const multipart = options.body instanceof FormData
     if (options.body !== undefined && !multipart) headers.set('Content-Type', 'application/json')
     let response: Response
@@ -24,8 +25,9 @@ export function createApi(getToken: () => string | null, expired: () => void) {
     if (response.ok && options.download) return await response.blob() as T
     const body = response.status === 204 ? {} : await response.json().catch(() => ({}))
     if (!response.ok) {
-      if (response.status === 401 && token) expired()
+      if (response.status === 401 && user) expired()
       const fallback: Record<number, string> = { 401: 'انتهت الجلسة. سجل الدخول مجددًا.', 403: 'ليس لديك تصريح لهذا الإجراء.', 409: 'تغير السجل. حدّث البيانات قبل المحاولة.', 422: 'راجع الحقول المحددة.', 503: 'الخدمة غير متاحة حاليًا.' }
+      if (response.status === 429) throw new ApiError('محاولات كثيرة. انتظر دقيقة ثم أعد المحاولة.', 429)
       throw new ApiError(body.error?.message ?? body.message ?? fallback[response.status] ?? 'تعذر إتمام الطلب.', response.status,
         body.errors ?? body.error?.details ?? {}, body.error?.request_id ?? response.headers.get('X-Request-ID') ?? undefined)
     }

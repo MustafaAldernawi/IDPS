@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, provide, ref } from 'vue'
+import { computed, onMounted, provide, ref } from 'vue'
 import { ApiError, createApi, type User } from './lib/api'
 import { resources } from './lib/resources'
 import AnalyticsView from './components/AnalyticsView.vue'
@@ -16,10 +16,11 @@ import MonitoringView from './components/MonitoringView.vue'
 import AlertsView from './components/AlertsView.vue'
 import ChemicalVarianceView from './components/ChemicalVarianceView.vue'
 import TankBalances from './components/TankBalances.vue'
+import PasswordForm from './components/PasswordForm.vue'
 import './style.css'
 
-const token = ref<string | null>(null), user = ref<User | null>(null), email = ref(''), password = ref(''), error = ref(''), busy = ref(false), active = ref('overview'), menuOpen = ref(false)
-const api = createApi(() => token.value, () => { token.value = null; user.value = null; error.value = 'انتهت الجلسة. سجل الدخول مجددًا.' })
+const user = ref<User | null>(null), checking = ref(true), changingPassword = ref(false), email = ref(''), password = ref(''), error = ref(''), busy = ref(false), active = ref('overview'), menuOpen = ref(false)
+const api = createApi(() => user.value?.id, () => { signedOut(); error.value = 'انتهت الجلسة. سجل الدخول مجددًا.' })
 const navigation = [
   { key: 'overview', title: 'نظرة عامة', subtitle: 'مؤشرات موثقة وقراءة موحدة للأداء', group: 'الرئيسية', icon: '▦' },
   { key: 'tank-balances', title: 'أرصدة الخزانات', subtitle: 'محسوبة من آخر قياس والحركات المعتمدة بعده', group: 'حركة الخام', icon: '◫' },
@@ -54,30 +55,46 @@ permissionMap['chemical-variance'] = ['engineering.read', 'planning.read', 'plan
 const visibleNavigation = computed(() => navigation.filter(item => user.value?.permissions.includes('*') || permissionMap[item.key]?.some(permission => user.value?.permissions.includes(permission))))
 const current = computed(() => navigation.find(item => item.key === active.value) ?? navigation[0]!)
 const resource = computed(() => resources.find(item => item.key === active.value))
+function openPage(key?: unknown) {
+  active.value = (visibleNavigation.value.find(item => item.key === key) ?? visibleNavigation.value[0])?.key ?? 'overview'
+  history.replaceState({ page: active.value }, '')
+}
+function signedOut() { user.value = null; changingPassword.value = false; error.value = ''; history.replaceState(null, '') }
+onMounted(async () => {
+  try {
+    user.value = (await api<{ user?: User }>('/auth/me')).user ?? null
+    if (user.value) openPage(history.state?.page)
+  } catch (e) { if (!(e instanceof ApiError && e.status === 401)) error.value = e instanceof ApiError ? e.message : 'تعذر التحقق من الجلسة.' }
+  finally { checking.value = false }
+})
 async function login() {
   busy.value = true; error.value = ''
   try {
-    const result = await api<{ token: string; user: User }>('/auth/login', { method: 'POST', body: { email: email.value, password: password.value } })
-    token.value = result.token; user.value = result.user; password.value = ''; active.value = visibleNavigation.value[0]?.key ?? 'overview'
+    const result = await api<{ user: User }>('/auth/login', { method: 'POST', body: { email: email.value, password: password.value } })
+    user.value = result.user; password.value = ''; openPage()
   } catch (e) { error.value = e instanceof ApiError ? e.message : 'تعذر تسجيل الدخول.' }
   finally { busy.value = false }
 }
+const logoutError = ref('')
 async function logout() {
-  try { await api('/auth/logout', { method: 'POST' }) } finally { token.value = null; user.value = null; error.value = '' }
+  logoutError.value = ''
+  try { await api('/auth/logout', { method: 'POST' }); signedOut() }
+  catch (e) { if (user.value) logoutError.value = e instanceof ApiError ? e.message : 'تعذر تسجيل الخروج.' }
 }
 async function refreshAccess() {
   try {
     const result = await api<{ user?: User }>('/auth/me')
     if (!result.user || !user.value) return
     user.value = result.user
-    if (!visibleNavigation.value.some(item => item.key === active.value)) active.value = visibleNavigation.value[0]?.key ?? 'overview'
+    if (!visibleNavigation.value.some(item => item.key === active.value)) openPage()
   } catch { /* Every page request is still authorized by the server and reports its own error. */ }
 }
-function navigate(key: string) { active.value = key; menuOpen.value = false; void refreshAccess() }
+function navigate(key: string) { openPage(key); changingPassword.value = false; menuOpen.value = false; void refreshAccess() }
 </script>
 
 <template>
-  <div v-if="!user" class="login-layout" dir="rtl">
+  <div v-if="checking" class="empty-state" role="status" dir="rtl"><span class="spinner" /> جارٍ التحقق من الجلسة…</div>
+  <div v-else-if="!user" class="login-layout" dir="rtl">
     <section class="login-story"><div class="brand brand-light"><img :src="'/zawiya-refinery-logo.png'" alt="شعار مصفاة الزاوية" /><div><strong>مصفاة الزاوية</strong><span>AZZAWIYA OIL REFINING COMPANY</span></div></div><div class="story-copy"><span class="eyebrow">INTEGRATED DATA & PRODUCTION SYSTEM</span><h1>بيانات موثّقة.<br />رؤية أوضح للإنتاج.</h1><p>مساحة عمل موحدة للإنتاج والتخطيط وهندسة العمليات، تربط مصدر القياس بمؤشرات الأداء والتوقع.</p><div class="story-divider" /><div class="story-points"><span>تكامل البيانات</span><span>تحليل الأداء</span><span>توقع مسؤول</span></div></div><p class="story-footer">IDPS · نظام دعم قرار الإنتاج</p></section>
     <main class="login-main"><div class="login-card"><span class="product-name">IDPS<span class="product-dot" /></span><span class="eyebrow">بوابة منظومة الإنتاج</span><h2>مرحبًا بعودتك</h2><p class="muted">سجّل الدخول إلى مساحة العمل الخاصة بك.</p><p v-if="error" role="alert" class="notice danger">{{ error }}</p><form @submit.prevent="login"><label>البريد الإلكتروني<input v-model="email" type="email" autocomplete="username" dir="ltr" placeholder="name@company.ly" required /></label><label>كلمة المرور<input v-model="password" type="password" autocomplete="current-password" dir="ltr" required /></label><button class="button primary login-button" :disabled="busy">{{ busy ? 'جارٍ تسجيل الدخول…' : 'تسجيل الدخول' }} <span aria-hidden="true">←</span></button></form><div class="login-note"><span aria-hidden="true">◈</span><p>الوصول حسب الصلاحية، والإجراءات قابلة للتتبع والمراجعة.</p></div></div><p class="login-footer">تصميم منظومة ذكية لتكامل البيانات وتحليل الإنتاج النفطي وحساب مؤشرات الأداء</p></main>
   </div>
@@ -85,8 +102,8 @@ function navigate(key: string) { active.value = key; menuOpen.value = false; voi
     <a class="skip-link" href="#main-content">انتقل إلى المحتوى</a>
     <aside class="sidebar" :class="{ open: menuOpen }"><div class="brand"><img :src="'/zawiya-refinery-logo.png'" alt="شعار مصفاة الزاوية" /><div><strong>مصفاة الزاوية</strong><span>منظومة البيانات والإنتاج</span></div></div><div class="workspace-label"><span class="workspace-dot" /> مساحة العمل <strong>IDPS</strong></div><nav aria-label="القائمة الرئيسية"><div v-for="group in groups" :key="group" class="nav-group"><div class="nav-group-label">{{ group }}</div><button v-for="item in visibleNavigation.filter(item => item.group === group)" :key="item.key" :class="{ active: active === item.key }" :aria-current="active === item.key ? 'page' : undefined" @click="navigate(item.key)"><span class="nav-icon" aria-hidden="true">{{ item.icon }}</span>{{ item.title }}<span v-if="active === item.key" class="nav-active-dot" /></button></div></nav><div class="sidebar-footer"><span>منظومة دعم قرار</span><strong>إصدار التطوير المحلي</strong></div></aside>
     <div v-if="menuOpen" class="menu-backdrop" @click="menuOpen = false" />
-    <div class="workspace"><header class="topbar"><div class="breadcrumb"><button class="menu-button" aria-label="فتح القائمة" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">☰</button><span>مساحة العمل</span><span class="separator">/</span><strong>{{ current.title }}</strong></div><div class="user-area"><span class="local-chip"><i /> محلي</span><div class="user-avatar">{{ user.name?.slice(0, 1) ?? 'م' }}</div><div class="user-name"><strong>{{ user.name }}</strong><span>{{ (user.role_names ?? user.roles)?.join(' · ') || 'مستخدم المنظومة' }}</span></div><button class="text-button logout-button" @click="logout">خروج</button></div></header>
-      <main id="main-content" class="main-content"><div class="page-heading"><div><span class="eyebrow">{{ current.group }}</span><h1>{{ current.title }}</h1><p>{{ current.subtitle }}</p></div><span class="page-version">V1 <span>منظومة الإنتاج</span></span></div>
+    <div class="workspace"><header class="topbar"><div class="breadcrumb"><button class="menu-button" aria-label="فتح القائمة" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">☰</button><span>مساحة العمل</span><span class="separator">/</span><strong>{{ current.title }}</strong></div><div class="user-area"><span class="local-chip"><i /> محلي</span><div class="user-avatar">{{ user.name?.slice(0, 1) ?? 'م' }}</div><div class="user-name"><strong>{{ user.name }}</strong><span>{{ (user.role_names ?? user.roles)?.join(' · ') || 'مستخدم المنظومة' }}</span></div><button class="text-button" @click="changingPassword = !changingPassword">كلمة المرور</button><button class="text-button logout-button" @click="logout">خروج</button></div></header>
+      <main id="main-content" class="main-content"><p v-if="logoutError" role="alert" class="notice danger">لم يكتمل تسجيل الخروج: {{ logoutError }}</p><PasswordForm v-if="changingPassword" :api="api" @close="changingPassword = false" /><div class="page-heading"><div><span class="eyebrow">{{ current.group }}</span><h1>{{ current.title }}</h1><p>{{ current.subtitle }}</p></div><span class="page-version">V1 <span>منظومة الإنتاج</span></span></div>
         <AnalyticsView v-if="active === 'overview'" key="overview" :api="api" overview />
         <AnalyticsView v-else-if="active === 'engineering'" key="engineering" :api="api" />
         <ImportsView v-else-if="active === 'imports'" :api="api" />

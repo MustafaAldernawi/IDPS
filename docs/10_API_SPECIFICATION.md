@@ -7,6 +7,8 @@
 | Endpoint | Method | Purpose | Typical roles |
 |---|---|---|---|
 | `/auth/me` | GET | identity, current permissions | any auth |
+| `/auth/login`, `/auth/logout` | POST | sign in and out; browsers use an HttpOnly cookie | none / any auth |
+| `/auth/password` | POST | change own password, end other sessions | any auth |
 | `/facilities` | GET | facility definitions | scoped users |
 | `/units` | GET/POST | units + unit hierarchy | view/admin |
 | `/products` | GET/POST | product and stage catalog | view/admin |

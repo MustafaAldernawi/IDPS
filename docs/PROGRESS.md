@@ -212,3 +212,14 @@ Production, crude and plans expose scope-filtered revision and decision history.
 - Fixed from Batch 22: simultaneous approvals could bypass the refusal of a second approved record. The check now uses a locking read, and approval retries deadlocks.
 - Assumptions awaiting operations: tonnes, one crude per tank, and tank measurement as the balance reference. No tonne–barrel conversion.
 - Verification: 82 of 83 backend tests passed locally; the remaining one requires MySQL 8.4. Frontend lint, 25 tests, typecheck and build passed. Migration upgrade, rollback and re-upgrade passed on a synthetic database. Five simultaneous approvals of one movement, and of one production record, each accepted exactly one. Balances, transfer entry and submission were checked in a browser with synthetic data.
+
+## Batch 24 — browser session and password change
+
+- Refreshing the page keeps the user signed in and on the same page. The token is held in an `HttpOnly`, `SameSite=Strict` cookie limited to `/api`; page code never receives it and nothing is written to browser storage. The cookie ends with the browser session, and the server ends every session after eight hours.
+- Cookie requests need the `X-IDPS-Client: web` header, which another site cannot send without a refused preflight. `X-IDPS-User` ends a stale tab when someone else signs in from another tab, so an action is never recorded under the wrong user. Bearer tokens still work for API clients.
+- Users change their own password with the current one (12–128 characters). Other sessions end, the current one stays, and the audit log records the change without any password. Five attempts per minute per user.
+- Sign-out reports a failure instead of claiming success when the server cannot end the session.
+- MySQL: no migration.
+- Deployment: serve over HTTPS and set `SESSION_SECURE_COOKIE=true` when TLS ends at a proxy; otherwise the cookie is marked secure only if Laravel itself sees HTTPS.
+- Not done: resetting a forgotten password. It needs a decision, because an administrator who sets a password could sign in as that employee.
+- Verification: 88 of 89 backend tests passed locally; the remaining one requires MySQL 8.4. Frontend lint, 28 tests, typecheck and build passed. Sign-in, refresh, password change and sign-out were checked in a browser with a synthetic user.

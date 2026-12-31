@@ -27,6 +27,7 @@ Route::prefix('v1')->group(function () {
     Route::middleware(ApiIdentity::class)->group(function () {
         Route::get('auth/me', [AuthController::class, 'me']);
         Route::post('auth/logout', [AuthController::class, 'logout']);
+        Route::post('auth/password', [AuthController::class, 'changePassword']);
         Route::get('catalogs/{catalog}', [CatalogController::class, 'index']);
         Route::post('catalogs/{catalog}', [CatalogController::class, 'store']);
         Route::put('catalogs/{catalog}/{id}', [CatalogController::class, 'update']);

@@ -11,6 +11,7 @@ servers:
     description: Placeholder only; must be replaced with approved internal URL
 security:
   - bearerAuth: []
+  - cookieAuth: []
 tags:
   - name: Identity
   - name: Masters
@@ -197,6 +198,54 @@ paths:
         '404': {description: Alert not found within authorized scope}
         '409': {description: Already acknowledged by another actor}
         '422': {description: Invalid reason}
+  /auth/login:
+    post:
+      tags: [Identity]
+      summary: Sign in for eight hours. With X-IDPS-Client web the token is set only as an HttpOnly cookie; otherwise it is returned for bearer use
+      security: []
+      parameters:
+        - {name: X-IDPS-Client, in: header, required: false, schema: {type: string, enum: [web]}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: {type: string, format: email}
+                password: {type: string}
+      responses:
+        '200': {description: Identity, with a token for bearer clients only}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '429': {description: Too many attempts}
+  /auth/logout:
+    post:
+      tags: [Identity]
+      summary: End the current session and clear its cookie
+      responses:
+        '200': {description: Signed out}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /auth/password:
+    post:
+      tags: [Identity]
+      summary: Change the caller's own password and end their other sessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, password, password_confirmation]
+              properties:
+                current_password: {type: string}
+                password: {type: string, minLength: 12, maxLength: 128}
+                password_confirmation: {type: string}
+      responses:
+        '200': {description: Password changed; the current session stays open}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '422': {$ref: '#/components/responses/Invalid'}
+        '429': {description: Too many attempts}
   /auth/me:
     get:
       tags: [Identity]
@@ -1159,6 +1208,7 @@ paths:
 components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+    cookieAuth: {type: apiKey, in: cookie, name: idps_session, description: Requires the X-IDPS-Client header with value web}
   parameters:
     PlanId: {in: path, name: plan_id, required: true, schema: {type: string, format: uuid}}
     RecordId: {in: path, name: record_id, required: true, schema: {type: string, format: uuid}}
