@@ -17,3 +17,4 @@
 .section-toolbar { padding-block-end: 12px; border-block-end: 1px solid var(--line); }
 .table-scroll td { font-variant-numeric: tabular-nums; }
 .nav-count { margin-right: auto; font-size: 11px; background: #fbf2e3; color: #7a5520; }
+.local-chip.demo{display:flex;color:#8a4b00;font-weight:700}.local-chip.demo i{background:#d98a1f}

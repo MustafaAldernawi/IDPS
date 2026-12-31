@@ -70,6 +70,20 @@ scripts/local-runtime.sh start
 
 **إصدار قاعدة البيانات:** المستهدف MySQL 8.4 LTS، وهو المستخدم في CI. النسخة التجريبية على macOS تعمل على MySQL 26.10.
 
+### نسخة تجربة ببيانات مبدئية
+
+قاعدة منفصلة باسم `idps_demo`، أرقامها مبنية على تقارير المصفاة لكنها ليست بيانات فعلية. لا تمس قاعدة العمل.
+
+```bash
+scripts/local-runtime.sh demo-reset
+```
+
+```bash
+scripts/local-runtime.sh demo-start
+```
+
+تُفتح على `http://localhost:5174`، والحسابات في `.local/demo-accounts.json`. الأمر `demo-reset` يمسح نسخة التجربة ويعيد بناءها، و`demo-stop` يوقفها.
+
 ## الاختبارات
 
 | الجزء | المجلد | الأمر |

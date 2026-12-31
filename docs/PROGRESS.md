@@ -286,3 +286,14 @@ Production, crude and plans expose scope-filtered revision and decision history.
 - Calls recorded before berths existed can now be given a berth and berthing time, so they count in occupancy.
 - New endpoint `POST /vessel-calls/{id}/correct`. No migration and no new permission.
 - Verification: 113 of 114 backend tests passed locally; the remaining one requires MySQL 8.4. Frontend lint, 42 tests and build passed. The form was checked in a browser with synthetic data.
+
+## Batch 29 — separate demonstration copy with realistic data
+
+- `scripts/local-runtime.sh demo-reset` recreates the `idps_demo` database and fills it; `demo-start` opens it at http://localhost:5174 beside the working copy, with its own API port, queue and storage. It is marked «بيانات تجريبية» on the login page and the top bar. Accounts are in `.local/demo-accounts.json`.
+- `DemoOperationsSeeder` refuses any local database whose name does not start with `idps_demo`, and any database that already has users. Every entry goes through the API with separate entering and approving accounts, in time order.
+- Contents: six finished months of plans, production, crude, energy, losses, chemicals and utilities; movements, quality, blending, shipments and vessels for the last two of them and the current month; four records left waiting for approval.
+- From the reports: feed rate, 2025 yields, 2026 targets, chemicals, utilities, crude barrels per tonne, asphalt yields and planned stops. From the photographed daily form TEC/TEM/053 of 2026-12-23: two topping units at 386 m³/h, 96% Sharara with 4% Mesla and Sarir, asphalt unit at 20 of 25 m³/h, tank numbers 142, 147, 4-3, 3-6 and 2-2, and seven laboratory readings.
+- Assumed, not from any report: tank capacities, other tank numbers, quality limits, energy factors, topped crude density, vessel names and dates, destinations' shares and daily variation. They must not be copied into the working database.
+- Fixed: a laboratory sample with an upper limit and no lower limit was refused.
+- Known gaps shown by the daily form: no screen for its operating readings (temperatures, pressures, pH, iron), and laboratory results cannot be negative, so the kerosene freezing point (−53 °C) cannot be entered.
+- No migration and no new permission. Verification: 116 of 117 backend tests passed locally; the remaining one requires MySQL 8.4. Frontend lint, 42 tests and build passed. All pages of the operations manager opened without an error on the demo copy, and row counts of the working database did not change.
