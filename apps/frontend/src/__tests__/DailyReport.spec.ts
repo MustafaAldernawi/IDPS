@@ -9,7 +9,10 @@ import { amount, plainNumber } from '../lib/presentation'
 const stock = { stock: null, free_space: null, stock_status: 'no_tanks', unknown_tanks: [] }
 const total = { quantity: null, computed: null, difference: null, barrels: null, base_date: null, missing_days: 12, status: 'insufficient_data' }
 const product = (code: string) => ({ code, name_ar: code, produced: null, produced_status: 'missing_actual', ready: null, ...stock })
-const report = (sheet: unknown = null) => ({
+const steps = [['supervisor', 'مشرف'], ['coordinator', 'منسق'], ['manager', 'مدير']].map(([step, title]) => ({ step, title, approver_name: null, approved_at: null }))
+const draft = { state: 'draft', fingerprint: 'abc', version_id: null, revision_no: 1, steps, next_step: 'supervisor', may_approve: false, may_return: false, may_correct: false, blockers: [], day_finished: true, sources_changed: false, correction_reason: null, returned: null, versions: [], waiting_dates: [], approved_version_id: null, may_dispatch: false, dispatches: [] }
+const report = (sheet: unknown = null, approval: object = {}) => ({
+  approval: { ...draft, ...approval },
   facility_id: 'f1', date: '2026-04-19', as_of: '', pending_count: 2, warnings: [], sheet,
   crude: { processed: '10000.000000', processed_status: 'valid', received: null, mix: [{ id: 'c', crude_name: 'الشرارة', quantity: '9100', share_pct: '91.00' }], ...stock },
   year: { processed: total, received: total },
@@ -17,11 +20,11 @@ const report = (sheet: unknown = null) => ({
   asphalt: { feed: null, topped_stock: stock, products: ['ASPHALT', 'VACUUM_GAS_OIL'].map(product) },
   fuel: [{ code: 'HEAVY_FUEL_OIL', quantity: null, fuel_status: 'missing_actual' }], port: [],
 })
-async function open(permissions: string[], sheet: unknown = null) {
+async function open(permissions: string[], sheet: unknown = null, approval: object = {}) {
   const calls: { path: string; body?: unknown }[] = []
   const api = (async (path: string, options?: { body?: unknown }) => {
     calls.push({ path, body: options?.body })
-    return { data: path === '/catalogs/facilities' ? [{ id: 'f1', name_ar: 'مصفاة' }] : report(sheet) }
+    return { data: path === '/catalogs/facilities' ? [{ id: 'f1', name_ar: 'مصفاة' }] : report(sheet, approval) }
   }) as Api
   const wrapper = mount(DailyReport, { props: { api }, global: { provide: { permissions: ref(permissions) } } })
   await flushPromises()
@@ -30,6 +33,54 @@ async function open(permissions: string[], sheet: unknown = null) {
 afterEach(() => vi.restoreAllMocks())
 
 describe('daily report', () => {
+  it('approves exactly the version on screen and locks its fields', async () => {
+    const { wrapper, calls } = await open(['planning.write'], null, { state: 'in_review', version_id: 'v1', next_step: 'coordinator', may_approve: true, may_return: true, waiting_dates: ['2026-04-18', '2026-04-19'] })
+    expect(wrapper.get('input[name="barrels.processed"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('2026-04-18')
+    await wrapper.get('.approval-actions .primary').trigger('click')
+    await flushPromises()
+    expect(calls[calls.length - 1]).toEqual({ path: '/daily-report/approve', body: { facility_id: 'f1', date: '2026-04-19', step: 'coordinator', fingerprint: 'abc' } })
+  })
+
+  it('asks before the final approval and needs unsaved values saved first', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const final = await open([], null, { state: 'in_review', version_id: 'v1', next_step: 'manager', may_approve: true })
+    await final.wrapper.get('.approval-actions .primary').trigger('click')
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(final.calls.some(call => call.path === '/daily-report/approve')).toBe(false)
+    const { wrapper } = await open(['planning.write'], null, { may_approve: true })
+    await wrapper.get('textarea[name="remarks"]').setValue('ملاحظة')
+    expect(wrapper.get('.approval-actions .primary').attributes('disabled')).toBeDefined()
+  })
+
+  it('prints the version on screen and records who received it', async () => {
+    const create = vi.fn<() => string>(() => 'blob:x')
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn<() => void>() })
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const old = { id: 'd1', version_id: 'v1', revision_no: 1, form: 'both', recipient: 'جهة', channel: 'email', sent_at: '2026-04-20 08:00:00', note: null, created_by_name: 'x', cancelled_at: null, cancel_reason: null }
+    const { wrapper, calls } = await open([], null, { state: 'approved', next_step: null, version_id: 'v2', approved_version_id: 'v2', may_dispatch: true, dispatches: [old] })
+    expect(wrapper.text()).toContain('لم يُسجل إرسال النسخة المعتمدة الحالية')
+    await wrapper.findAll('.sheet-print button')[1]!.trigger('click')
+    await flushPromises()
+    expect(calls[calls.length - 1]!.path).toBe('/daily-report/pdf?facility_id=f1&date=2026-04-19&form=summary&version_id=v2')
+    expect(create).toHaveBeenCalledOnce()
+    await wrapper.findAll('button').find(button => button.text().includes('تسجيل إرسال'))!.trigger('click')
+    await wrapper.get('input[name="recipient"]').setValue('الإدارة العامة')
+    await wrapper.get('input[name="sent_at"]').setValue('2026-04-20T11:30')
+    await wrapper.get('.dispatch-form').trigger('submit')
+    await flushPromises()
+    expect(calls[calls.length - 1]).toEqual({ path: '/daily-report/dispatches', body: { version_id: 'v2', form: 'both', recipient: 'الإدارة العامة', channel: 'email', sent_at: '2026-04-20T11:30', note: null } })
+  })
+
+  it('returns a report with a written reason', async () => {
+    const { wrapper, calls } = await open([], null, { state: 'in_review', version_id: 'v1', next_step: 'coordinator', may_return: true })
+    await wrapper.get('.approval-body .text-button').trigger('click')
+    await wrapper.get('textarea[name="reason"]').setValue('الرقم يحتاج مراجعة')
+    await wrapper.get('.approval-reason').trigger('submit')
+    await flushPromises()
+    expect(calls[calls.length - 1]).toEqual({ path: '/daily-report/return', body: { version_id: 'v1', reason: 'الرقم يحتاج مراجعة' } })
+  })
+
   it('formats decimals without rounding and reads Arabic digits', () => {
     expect([amount('13687.000000'), amount('1234567.500000'), amount('0.000000'), amount(null)]).toEqual(['13,687', '1,234,567.5', '0', '—'])
     expect(plainNumber('١٣٬٦٨٧٫٥')).toBe('13687.5')

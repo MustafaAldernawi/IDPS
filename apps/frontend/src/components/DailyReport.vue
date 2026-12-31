@@ -3,6 +3,8 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ApiError, rowsOf, type Api, type Row } from '../lib/api'
 import { useAccess } from '../lib/access'
 import { amount, display, localTime, plainNumber } from '../lib/presentation'
+import DailyApproval, { type Approval } from './DailyApproval.vue'
+import DailyDispatch from './DailyDispatch.vue'
 import SheetInput from './SheetInput.vue'
 
 type Flag = 'at_least' | 'shutdown' | null
@@ -19,10 +21,11 @@ interface Report {
   asphalt: { feed: string | null; topped_stock: Stock; products: Product[] }
   fuel: { code: string; quantity: string | null; fuel_status: string }[]
   port: { id: string; carrier: string; number: string | null; purpose: string; cargo: string | null; planned_quantity: string | null; quantity: string | null; business_date: string | null; port_status: string }[]
+  approval?: Approval
+  version?: { id: string; attempt_no: number; revision_no: number; status: string; steps: Approval['steps'] }
 }
 const props = defineProps<{ api: Api }>()
 const can = useAccess()
-const mayWrite = computed(() => can('planning.write'))
 const units: [string, string][] = [['CDU_1', 'الوحدة الأولى'], ['CDU_2', 'الوحدة الثانية'], ['ASPHALT_ZAWIYA', 'أسفلت الزاوية'], ['ASPHALT_BENGHAZI', 'أسفلت بنغازي']]
 const plants: [string, string][] = [['REFINERY', 'المصفاة'], ['ASPHALT_ZAWIYA', 'أسفلت الزاوية'], ['ASPHALT_BENGHAZI', 'أسفلت بنغازي']]
 const benghazi: [string, string, string, string, string][] = [['أسفلت', 'asphalt', 'asphalt_stock', 'asphalt_ready', 'BENGHAZI_ASPHALT'], ['ديزل خوائي', 'vgo', 'vgo_stock', 'vgo_ready', 'BENGHAZI_VACUUM_GAS_OIL']]
@@ -33,6 +36,8 @@ const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tripoli' })
 const today = parts.format(new Date())
 const facilities = ref<Row[]>([]), facility = ref(''), date = ref(parts.format(new Date(Date.now() - 86_400_000)))
 const report = ref<Report>(), loading = ref(false), busy = ref(false), error = ref(''), success = ref(''), saved = ref('')
+const waiting = computed(() => (report.value?.approval?.waiting_dates ?? []).filter(day => day !== report.value?.date))
+const mayWrite = computed(() => can('planning.write') && ['draft', 'correcting'].includes(report.value?.approval?.state ?? ''))
 const cells = reactive<Record<string, Cell>>({})
 const form = reactive({ source_reference: '', weather_code: '', port_code: '', remarks: '' })
 const cell = (metric: string): Cell => cells[metric]!
@@ -73,6 +78,37 @@ function move(event: Event, field: 'facility' | 'date') {
   void load()
 }
 function reload() { if (!dirty.value || window.confirm('التحديث يلغي التعديلات التي لم تُحفظ. هل تريد المتابعة؟')) void load() }
+function changed(data: unknown, text: string) { show(data as Report); error.value = ''; success.value = text }
+function openDate(value: string) {
+  if (dirty.value && !window.confirm('توجد تعديلات لم تُحفظ في هذا اليوم. هل تريد تركها؟')) return
+  date.value = value
+  void load()
+}
+async function print(kind: 'detailed' | 'summary') {
+  if (!report.value) return
+  const { facility_id, date: day, version, approval } = report.value
+  const query = new URLSearchParams({ facility_id, date: day, form: kind })
+  const id = version?.id ?? approval?.version_id
+  if (id) query.set('version_id', id)
+  busy.value = true; error.value = ''
+  try {
+    const url = URL.createObjectURL(await props.api<Blob>(`/daily-report/pdf?${query}`, { download: true }))
+    const link = document.createElement('a')
+    link.href = url; link.download = `daily-report-${day}-${kind}.pdf`; link.click()
+    URL.revokeObjectURL(url)
+  } catch (e) { error.value = message(e, 'تعذر تجهيز ملف PDF.') }
+  finally { busy.value = false }
+}
+async function openVersion(id: string) {
+  if (dirty.value && !window.confirm('توجد تعديلات لم تُحفظ في هذا اليوم. هل تريد تركها؟')) return
+  const number = ++requestNumber
+  loading.value = true; error.value = ''; success.value = ''
+  try {
+    const data = (await props.api<{ data: Report }>(`/daily-report/versions/${id}`)).data
+    if (number === requestNumber) show(data)
+  } catch (e) { if (number === requestNumber) error.value = message(e, 'تعذر عرض النسخة.') }
+  finally { if (number === requestNumber) loading.value = false }
+}
 async function save() {
   if (!report.value) return
   busy.value = true; error.value = ''; success.value = ''
@@ -104,13 +140,22 @@ onMounted(async () => {
         <label v-if="facilities.length > 1">المرفق<select :value="facility" @change="move($event, 'facility')"><option v-for="item in facilities" :key="String(item.id)" :value="String(item.id)">{{ item.name_ar }}</option></select></label>
         <label>تاريخ اليوم<input :value="date" type="date" name="date" :max="today" required @change="move($event, 'date')" /></label>
       </div>
-      <button class="text-button" :disabled="loading" @click="reload">↻ تحديث</button>
+      <div class="approval-actions sheet-print">
+        <template v-if="report"><button v-for="[kind, title] in ([['detailed', 'المفصلة PDF'], ['summary', 'المختصرة PDF']] as const)" :key="kind" type="button" class="text-button" :disabled="busy || loading || dirty" :title="dirty ? 'احفظ التعديلات قبل الطباعة' : undefined" @click="print(kind)">↓ {{ title }}</button></template>
+        <button class="text-button" :disabled="loading" @click="reload">↻ تحديث</button>
+      </div>
     </div>
     <p v-if="error" role="alert" class="notice danger">{{ error }}</p>
     <p v-if="success" role="status" class="notice positive">{{ success }}</p>
     <div v-if="loading && !report" role="status" class="empty-state"><span class="spinner" /> جارٍ تحميل بيانات اليوم…</div>
+    <p v-if="waiting.length" class="notice warning">بانتظار اعتمادك: <button v-for="day in waiting" :key="day" type="button" class="text-button" @click="openDate(day)"><bdi dir="ltr">{{ day }}</bdi></button></p>
     <form v-if="report" :aria-busy="loading" @submit.prevent="save">
-      <p class="notice warning">مسودة غير موقّعة. الأرقام الثابتة محسوبة من السجلات المعتمدة، والخانات البيضاء تُكتب هنا. «—» تعني غير مسجل، وليست صفرًا.</p>
+      <div v-if="report.version" class="notice warning"><strong>محاولة {{ report.version.attempt_no }}، النسخة {{ report.version.revision_no }}: {{ display(report.version.status) }}.</strong> للعرض فقط.
+        <span v-for="item in report.version.steps.filter(step => step.approver_name)" :key="item.step"> {{ item.title }}: {{ item.approver_name }}، {{ localTime(item.approved_at) }}.</span>
+        <button type="button" class="text-button" @click="load">الرجوع إلى التقرير الحالي</button></div>
+      <p v-else-if="report.approval?.state === 'approved'" class="notice positive">تقرير معتمد ومقفل. الأرقام كما اعتُمدت.</p>
+      <p v-else-if="report.approval?.state === 'in_review'" class="notice warning">قيد الاعتماد. الأرقام ثابتة منذ الاعتماد الأول، ولا يمكن تعديلها إلا بعد إرجاع التقرير.</p>
+      <p v-else class="notice warning">مسودة غير معتمدة. الأرقام الثابتة محسوبة من السجلات المعتمدة، والخانات البيضاء تُكتب هنا. «—» تعني غير مسجل، وليست صفرًا.</p>
       <p v-if="report.pending_count" class="notice warning">{{ report.pending_count }} سجل لهذا اليوم غير معتمد، ولم يدخل في الأرقام.</p>
       <p v-for="warning in report.warnings" :key="warning" role="alert" class="notice danger">{{ warning }}</p>
 
@@ -189,5 +234,7 @@ onMounted(async () => {
         <button v-if="mayWrite" class="button primary" :disabled="busy || loading">{{ busy ? 'جارٍ الحفظ…' : 'حفظ بيانات اليوم' }}</button>
       </div>
     </form>
+    <DailyApproval v-if="report?.approval" :api="api" :facility="report.facility_id" :date="report.date" :approval="report.approval" :dirty="dirty" @changed="changed" @version="openVersion" />
+    <DailyDispatch v-if="report?.approval && (report.approval.may_dispatch || report.approval.dispatches.length)" :key="`${report.facility_id}|${report.date}`" :api="api" :approval="report.approval" @changed="changed" />
   </section>
 </template>

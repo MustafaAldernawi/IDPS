@@ -58,7 +58,7 @@ permissionMap.definitions = ['engineering.read', 'production.approve', 'planning
 permissionMap.transcriptions = ['imports.read']
 permissionMap.annotations = ['engineering.read', 'production.approve']
 permissionMap.references = ['catalogs.read', 'quality.read', 'production.read', 'engineering.read']
-permissionMap['daily-report'] = ['planning.read']
+permissionMap['daily-report'] = ['planning.read', 'daily_supervisor.approve', 'daily_coordinator.approve', 'daily_manager.approve']
 permissionMap['daily-readiness'] = ['engineering.read']
 permissionMap['model-monitoring'] = ['ai.read']
 for (const key of ['receipts', 'transfers', 'tank-measurements', 'product-receipts']) permissionMap[key] = ['movement.read', 'movement.write', 'movement.approve']
@@ -78,7 +78,7 @@ permissionMap['chemical-variance'] = ['engineering.read', 'planning.read', 'plan
 const visibleNavigation = computed(() => navigation.filter(item => item.key === 'pending' ? user.value?.permissions.some(permission => /\.(approve|write)$|^\*$/.test(permission)) : user.value?.permissions.includes('*') || permissionMap[item.key]?.some(permission => user.value?.permissions.includes(permission))))
 const current = computed(() => navigation.find(item => item.key === active.value) ?? navigation[0]!)
 /** Reviews outside the shared record screens, by the page that holds them. */
-const reviewPages: Record<string, string> = { 'unit-status-intervals': 'references', 'quality-specifications': 'references', imports: 'imports', transcriptions: 'transcriptions', annotations: 'annotations', definitions: 'definitions', 'chemical-targets': 'chemical-variance' }
+const reviewPages: Record<string, string> = { 'unit-status-intervals': 'references', 'quality-specifications': 'references', 'daily-reports': 'daily-report', imports: 'imports', transcriptions: 'transcriptions', annotations: 'annotations', definitions: 'definitions', 'chemical-targets': 'chemical-variance' }
 const reviewTitles: Record<string, string> = { 'unit-status-intervals': 'حالات الوحدات', 'quality-specifications': 'مواصفات الجودة', 'chemical-targets': 'مستهدفات المواد الكيميائية' }
 const pageOf = (name: string) => reviewPages[name] ?? resources.find(item => item.endpoint === `/${name}`)?.key ?? 'pending'
 const titleOf = (name: string) => reviewTitles[name] ?? navigation.find(item => item.key === pageOf(name))?.title ?? name

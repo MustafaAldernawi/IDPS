@@ -41,6 +41,15 @@ class PendingWork
                 $approvals[] = ['id' => $resource, 'resource' => $resource, 'count' => (int) $row->total, 'oldest_at' => $row->oldest_at];
             }
         }
+        foreach (DailyApprovals::waiting($request) as $query) {
+            $row = $query->selectRaw('COUNT(*) AS total, MIN(v.created_at) AS oldest_at')->first();
+            if ($row->total > 0) {
+                $daily = ['id' => 'daily-reports', 'resource' => 'daily-reports', 'count' => (int) $row->total + ($daily['count'] ?? 0), 'oldest_at' => min($row->oldest_at, $daily['oldest_at'] ?? $row->oldest_at)];
+            }
+        }
+        if (isset($daily)) {
+            $approvals[] = $daily;
+        }
         usort($approvals, fn (array $a, array $b) => $a['oldest_at'] <=> $b['oldest_at']);
 
         $returned = [];

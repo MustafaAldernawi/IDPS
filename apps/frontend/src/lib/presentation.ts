@@ -27,7 +27,7 @@ export const states: Record<string, string> = {
   discharge_crude: 'تفريغ خام', load_crude: 'شحن خام', discharge_material: 'تفريغ مواد مستوردة', load_product: 'شحن منتجات',
   scheduled: 'متوقعة', arrived: 'وصلت', berthed: 'راسية', recorded: 'مسجل', no_records: 'لا توجد سجلات', depot: 'مستودع خارجي', weather: 'رداءة الطقس', emergency_maintenance: 'صيانة طارئة', planned_maintenance: 'صيانة مبرمجة', operating: 'الشحن أو التفريغ جارٍ', departed: 'غادرت', shipped: 'شُحنت في', cancelled: 'ملغى',
   balance_ok: 'ضمن السعة', balance_unknown: 'الرصيد غير معروف', negative_balance: 'تعارض: الرصيد سالب', over_capacity: 'تعارض: أكبر من السعة', comparable: 'قابل للمقارنة', missing_processed: 'الخام المعالج غير مسجّل', missing_sent: 'لا يوجد صرف معتمد',
-  draft: 'مسودة', submitted: 'بانتظار الاعتماد', approved: 'معتمد', rejected: 'مرفوض', staged: 'قيد المراجعة', flagged: 'يتطلب مراجعة',
+  draft: 'مسودة', in_review: 'قيد الاعتماد', returned: 'أُرجع للتعديل', submitted: 'بانتظار الاعتماد', approved: 'معتمد', rejected: 'مرفوض', staged: 'قيد المراجعة', flagged: 'يتطلب مراجعة',
   reviewed: 'تمت المراجعة', superseded: 'له إصدار أحدث', queued: 'في الانتظار', running: 'قيد التنفيذ', completed: 'مكتمل', failed: 'تعذر التنفيذ',
   candidate: 'مرشح للتقييم', active: 'مفعّل', inactive: 'معطّل', archived: 'مؤرشف', not_ready: 'غير جاهز', ML_NOT_READY: 'النموذج غير جاهز',
   research_only: 'بحثي فقط', research: 'بحثي', operational: 'تشغيلي', PROVISIONAL: 'أولي غير معتمد', actual: 'فعلي', target: 'مستهدف',

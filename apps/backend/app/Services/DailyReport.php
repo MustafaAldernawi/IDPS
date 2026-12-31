@@ -54,9 +54,15 @@ class DailyReport
     public function show(Request $request): JsonResponse
     {
         $data = $request->validate($this->scope());
-        $this->authorize($request, 'planning.read', $data['facility_id']);
+        $this->authorizeReading($request, $data['facility_id']);
 
-        return response()->json(['data' => $this->report($data['facility_id'], $data['date'])]);
+        return response()->json(['data' => (new DailyApprovals($this))->present($request, $data['facility_id'], $data['date'])]);
+    }
+
+    /** Approvers read what they approve even without a planning role. */
+    public function authorizeReading(Request $request, string $facility): void
+    {
+        $this->authorize($request, ['planning.read', ...DailyApprovals::permissions()], $facility);
     }
 
     public function save(Request $request): JsonResponse
@@ -73,12 +79,13 @@ class DailyReport
             'values.*.quantity' => ['nullable', 'regex:/^\d{1,11}(\.\d{1,6})?$/'],
             'values.*.flag' => 'nullable|in:at_least,shutdown',
         ]);
-        $this->authorize($request, 'planning.write', $data['facility_id']);
+        $this->authorize($request, ['planning.write'], $data['facility_id']);
         $values = $this->checked($data['values'], $metrics);
 
         return DB::transaction(function () use ($request, $data, $values): JsonResponse {
-            // Serializes two first saves of the same day; later saves are ordered by the version.
-            DB::table('facilities')->where('id', $data['facility_id'])->lockForUpdate()->first(['id']);
+            // Serializes two first saves of the same day, and saving against approving; later saves are ordered by the version.
+            DailyApprovals::lock($data['facility_id']);
+            abort_if(DailyApprovals::locked($data['facility_id'], $data['date']) !== null, 409, 'التقرير قيد الاعتماد أو معتمد. لا يمكن تعديله قبل إرجاعه أو فتح تصحيح.');
             $old = DB::table('daily_sheets')->where('facility_id', $data['facility_id'])->where('business_date', $data['date'])->lockForUpdate()->first();
             abort_unless((int) $data['lock_version'] === ($old->lock_version ?? 0), 409, 'حفظ شخص آخر بيانات هذا اليوم. حدّث الصفحة ثم أعد التعديل.');
             $now = now('UTC')->format('Y-m-d H:i:s.u');
@@ -98,20 +105,26 @@ class DailyReport
             DB::table('daily_sheet_values')->insert(array_map(fn (array $value) => ['sheet_id' => $id] + $value, $values));
             Governance::audit($request, $old === null ? 'create' : 'update', 'daily-sheets', $id, $before, array_merge((array) $old, $row, ['values' => $this->values($id)]));
 
-            return response()->json(['data' => $this->report($data['facility_id'], $data['date'])], $old === null ? 201 : 200);
+            return response()->json(['data' => (new DailyApprovals($this))->present($request, $data['facility_id'], $data['date'])], $old === null ? 201 : 200);
         });
     }
 
     /** @return array<string, mixed> */
-    private function scope(): array
+    public function scope(): array
     {
         return ['facility_id' => 'required|uuid|exists:facilities,id', 'date' => 'required|date_format:Y-m-d|before_or_equal:'.now(TankMovement::TIMEZONE)->format('Y-m-d')];
     }
 
-    private function authorize(Request $request, string $permission, string $facility): void
+    /** @param list<string> $permissions any of them is enough */
+    private function authorize(Request $request, array $permissions, string $facility): void
     {
-        $facilities = TankLedger::facilities($request, $permission);
-        abort_unless($facilities === null || in_array($facility, $facilities, true), 403, 'لا تملك صلاحية التقرير اليومي لهذا المرفق.');
+        foreach ($permissions as $permission) {
+            $facilities = TankLedger::facilities($request, $permission);
+            if ($facilities === null || in_array($facility, $facilities, true)) {
+                return;
+            }
+        }
+        abort(403, 'لا تملك صلاحية التقرير اليومي لهذا المرفق.');
     }
 
     /**
@@ -146,7 +159,7 @@ class DailyReport
     }
 
     /** @return array<string, mixed> */
-    private function report(string $facility, string $date): array
+    public function report(string $facility, string $date): array
     {
         $start = CarbonImmutable::parse($date, TankMovement::TIMEZONE);
         $from = $start->utc()->format('Y-m-d H:i:s.u');
@@ -180,7 +193,7 @@ class DailyReport
 
     private function approved(string $table, string $facility): Builder
     {
-        return DB::table($table)->where('facility_id', $facility)->where('status', 'approved')->where('unit_code', 't');
+        return DB::table($table)->where('facility_id', $facility)->where('status', 'approved')->where('unit_code', 't')->orderBy('id');
     }
 
     /** @param array{quantity: ?string, conflict: bool}|null $total */

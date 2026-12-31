@@ -310,3 +310,25 @@ Production, crude and plans expose scope-filtered revision and decision history.
 - MySQL: migration `2026_12_31_270000_create_daily_sheets`. Rollback deletes the sheets and the cargo details; back up first. Then run `php artisan db:seed`, which adds heavy naphtha (stage `other`, so it is not forecast), and `scripts/harden_local_mysql.php`.
 - Not done: the three signatures, locking after the manager signs, sending, and the two PDF forms. Daily production and crude still need one approved record each.
 - Verification: 127 of 128 backend tests passed locally; the remaining one requires MySQL 8.4. Frontend lint, 47 tests and build passed. Migration upgrade, rollback and re-upgrade passed on the demo database. Entry, saving, the port list and the phone layout were checked in a browser on the demo copy, which has no daily crude records, so daily processed crude and its shares were checked by tests only.
+
+## Batch 31 — daily report: three-step approval
+
+- The report is approved in the order of the printed form: shift planning supervisor, planning coordinator, manager of products and crude. Each step must be a different person. These are recorded approvals (account, name, time), not electronic signatures.
+- Departments still approve their own records first. The report cannot start approval while a quality record of that day waits for a decision; other waiting records are only counted.
+- The first approval freezes the figures with a SHA-256 fingerprint, so all three approve the same numbers. The page says when a source record changed afterwards.
+- The current approver can return the report with a written reason, and the supervisor who approved it can withdraw it. The manager's approval locks the day. A correction needs a reason and a new version through all three steps; the previous version stays in force until then. Every version can be opened as it was approved.
+- Roles added: `DAILY_SUPERVISOR`, `DAILY_COORDINATOR`, `DAILY_MANAGER`, with one permission each (`daily_supervisor.approve`, `daily_coordinator.approve`, `daily_manager.approve`). They are assigned from the users page and can be limited to a facility. The supervisor role also has `planning.write`, which covers plans and targets too.
+- The waiting report appears in «بانتظار اعتمادك» for the coordinator and the manager.
+- API: `POST /daily-report/approve`, `/return`, `/correct` and `GET /daily-report/versions/{id}`; `GET /daily-report` now returns `approval`.
+- MySQL: migration `2026_12_31_280000_create_daily_report_approvals`. Rollback deletes every approved version; back up first. Then run `php artisan db:seed` and `scripts/harden_local_mysql.php`, which gives the application no update or delete on `daily_report_approvals`.
+- The PDF forms and the sending log follow in batch 32.
+
+## Batch 32 — daily report: PDF forms and sending log
+
+- Two A4 forms in the order of the paper of 2026-12-28: the detailed Arabic report and the English summary for N.O.C. Both are drawn from the same version, so their figures cannot differ. An approved day prints its frozen figures with the name and time of each approval; a draft, a report under approval, a returned version and a replaced version carry a clear label.
+- Unknown figures print as «—», a stopped unit as S/D. The product column says «مفرج عنه ولم يُشحن», not «الجاهز للتصدير», until the refinery confirms they mean the same.
+- The summary has the paper's lines only: gasoline 95 and MTBE production appear in the detailed form alone.
+- Sending log: recipient, form, method, time and who recorded it, for the version in force. The application does not send anything itself. The time cannot be before the final approval or in the future. A wrong entry is cancelled with a reason and stays visible. The page says when a corrected version has not been recorded as sent yet.
+- Access: whoever can open the daily report can print it, without `reports.export`; every print is in the audit log. Recording needs `planning.write` or one of the three daily approval permissions.
+- API: `GET /daily-report/pdf`, `POST /daily-report/dispatches`, `POST /daily-report/dispatches/{id}/cancel`.
+- MySQL: migration `2026_12_31_290000_create_daily_report_dispatches`. Rollback deletes the log; back up first. Then run `scripts/harden_local_mysql.php`.

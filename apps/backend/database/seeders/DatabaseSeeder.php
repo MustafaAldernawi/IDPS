@@ -20,10 +20,13 @@ class DatabaseSeeder extends Seeder
             'ML_OPERATOR' => ['catalogs.read', 'ai.read', 'ai.train', 'dataset.write', 'dataset.read', 'production.read'],
             'DATA_STEWARD' => ['catalogs.read', 'imports.write', 'imports.read', 'dataset.write', 'dataset.read'],
             'LAB_ENGINEER' => ['catalogs.read', 'quality.write', 'quality.read'],
+            'DAILY_SUPERVISOR' => ['catalogs.read', 'planning.read', 'planning.write', 'daily_supervisor.approve'],
+            'DAILY_COORDINATOR' => ['catalogs.read', 'planning.read', 'daily_coordinator.approve'],
+            'DAILY_MANAGER' => ['catalogs.read', 'planning.read', 'daily_manager.approve'],
             'AUDITOR' => ['catalogs.read', 'audit.read', 'engineering.read'],
             'MANAGEMENT_VIEWER' => ['catalogs.read', 'production.read', 'planning.read', 'events.read', 'engineering.read', 'quality.read', 'ai.read'],
         ];
-        $names = ['SYSTEM_ADMIN' => 'مدير النظام', 'PRODUCTION_ENGINEER' => 'مهندس إنتاج', 'PROCESS_ENGINEER' => 'مهندس عمليات', 'PLANNING_ENGINEER' => 'مهندس تخطيط', 'OPERATIONS_MANAGER' => 'مدير التشغيل', 'ML_OPERATOR' => 'مشغل الذكاء الاصطناعي', 'DATA_STEWARD' => 'مسؤول البيانات', 'LAB_ENGINEER' => 'مهندس مختبر', 'AUDITOR' => 'مدقق', 'MANAGEMENT_VIEWER' => 'اطلاع الإدارة'];
+        $names = ['DAILY_SUPERVISOR' => 'مشرف مجموعة وردية تخطيط الإنتاج', 'DAILY_COORDINATOR' => 'منسق التخطيط ومتابعة الإنتاج', 'DAILY_MANAGER' => 'مدير إدارة المنتجات والخام', 'SYSTEM_ADMIN' => 'مدير النظام', 'PRODUCTION_ENGINEER' => 'مهندس إنتاج', 'PROCESS_ENGINEER' => 'مهندس عمليات', 'PLANNING_ENGINEER' => 'مهندس تخطيط', 'OPERATIONS_MANAGER' => 'مدير التشغيل', 'ML_OPERATOR' => 'مشغل الذكاء الاصطناعي', 'DATA_STEWARD' => 'مسؤول البيانات', 'LAB_ENGINEER' => 'مهندس مختبر', 'AUDITOR' => 'مدقق', 'MANAGEMENT_VIEWER' => 'اطلاع الإدارة'];
         foreach ($matrix as $code => $permissions) {
             // Existing roles are edited from the application; reseeding must never undo those edits.
             if (DB::table('roles')->where('code', $code)->exists()) {

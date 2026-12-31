@@ -1125,13 +1125,13 @@ paths:
   /daily-report:
     get:
       tags: [Production]
-      summary: Daily production report of one facility and day; needs planning.read
+      summary: Daily production report of one facility and day; needs planning.read or one of the daily approval permissions
       description: Computed from approved records and the typed sheet of that day. Unknown values are null, never zero.
       parameters:
         - {in: query, name: facility_id, required: true, schema: {type: string, format: uuid}}
         - {in: query, name: date, required: true, schema: {type: string, format: date}, description: Not later than today in Tripoli}
       responses:
-        '200': {description: Sheet, crude, year to date, products, asphalt, fuel, port list, pending count and warnings}
+        '200': {description: Sheet, crude, year to date, products, asphalt, fuel, port list, pending count, warnings and approval state}
         '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/Invalid'}
     put:
@@ -1167,6 +1167,130 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/Invalid'}
+  /daily-report/approve:
+    post:
+      tags: [Production]
+      summary: Approve the current step; needs the permission of that step and a person who has not approved this version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facility_id, date, step, fingerprint]
+              properties:
+                facility_id: {type: string, format: uuid}
+                date: {type: string, format: date}
+                step: {type: string, enum: [supervisor, coordinator, manager]}
+                fingerprint: {type: string, minLength: 64, maxLength: 64, description: approval.fingerprint of the report on screen}
+      responses:
+        '200': {description: Updated report with its approval state}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /daily-report/return:
+    post:
+      tags: [Production]
+      summary: Return a version under approval; needs the permission of the current step, or be its first approver
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version_id, reason]
+              properties:
+                version_id: {type: string, format: uuid}
+                reason: {type: string, minLength: 10, maxLength: 2000}
+      responses:
+        '200': {description: Updated report with its approval state}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /daily-report/correct:
+    post:
+      tags: [Production]
+      summary: Open an approved day for a new version; needs planning.write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facility_id, date, reason]
+              properties:
+                facility_id: {type: string, format: uuid}
+                date: {type: string, format: date}
+                reason: {type: string, minLength: 10, maxLength: 2000}
+      responses:
+        '200': {description: Updated report with its approval state}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /daily-report/versions/{id}:
+    get:
+      tags: [Production]
+      summary: One version exactly as it was approved
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Frozen report with its version and approvers}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /daily-report/pdf:
+    get:
+      tags: [Production]
+      summary: One printed form of the day, or of a given version; same access as the daily report
+      parameters:
+        - {in: query, name: facility_id, required: true, schema: {type: string, format: uuid}}
+        - {in: query, name: date, required: true, schema: {type: string, format: date}}
+        - {in: query, name: form, required: true, schema: {type: string, enum: [detailed, summary]}}
+        - {in: query, name: version_id, required: false, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: PDF file, content: {application/pdf: {schema: {type: string, format: binary}}}}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /daily-report/dispatches:
+    post:
+      tags: [Production]
+      summary: Record who received the approved version in force; needs planning.write or a daily approval permission
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version_id, form, recipient, channel, sent_at]
+              properties:
+                version_id: {type: string, format: uuid}
+                form: {type: string, enum: [detailed, summary, both]}
+                recipient: {type: string, maxLength: 255}
+                channel: {type: string, enum: [email, paper, other]}
+                sent_at: {type: string, example: '2026-12-29T10:30', description: Local time in Africa/Tripoli}
+                note: {type: [string, 'null'], maxLength: 2000}
+      responses:
+        '201': {description: Updated report with its sending log}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /daily-report/dispatches/{id}/cancel:
+    post:
+      tags: [Production]
+      summary: Cancel a wrong entry; it stays in the log
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 10, maxLength: 2000}
+      responses:
+        '200': {description: Updated report with its sending log}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
   /berth-occupancy:
     get:
       tags: [Distribution]
